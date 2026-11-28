@@ -1503,6 +1503,8 @@ body .module-toolbar .toolbar-right #btnNovoRegistro::before { background-image:
 body.gc-drawer #gcGavSair { display: flex !important; }
 body:has(.sidebar.collapsed) #gcSair::before { content: none !important; }
 body:has(.sidebar.collapsed) #gcSair svg { display: block; width: 18px; height: 18px; }
+body:has(.sidebar.collapsed) #gcSair { gap: 0; }
+body:has(.sidebar.collapsed) #gcSair span { display: none; }
 /* selo vermelho com o número centralizado */
 .nav-badge { line-height: 1; padding: 0 5px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
 .sidebar.collapsed .nav-badge { width: 16px; min-width: 16px; padding: 0; }
