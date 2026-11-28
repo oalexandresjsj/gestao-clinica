@@ -1488,10 +1488,10 @@ body .module-toolbar .toolbar-right #btnNovoRegistro::before { background-image:
 #gcEng { margin-left: auto; flex: none; width: 34px; height: 34px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; align-self: center; }
 #gcEng:hover { background: rgba(255,255,255,.22); }
 .sidebar.collapsed #gcEng { display: none; }
-#gcConfig { display: none; position: fixed; left: 10px; bottom: 58px; z-index: 99990; background: #354761; color: #fff; border: 0; border-radius: 999px; padding: 6px 12px; font: 700 11px 'Nunito', Arial, sans-serif; cursor: pointer; opacity: .85; }
+#gcConfig { display: none; position: fixed; left: 20px; bottom: 60px; width: 38px; height: 38px; z-index: 99990; background: #354761; color: #fff; border: 0; border-radius: 999px; padding: 0; align-items: center; justify-content: center; cursor: pointer; opacity: .9; }
 #gcConfig:hover { opacity: 1; }
 @media (min-width: 701px) {
-  body:has(.sidebar.collapsed) #gcConfig { display: block; }
+  body:has(.sidebar.collapsed) #gcConfig { display: flex; }
   .sidebar { position: sticky; top: 0; align-self: flex-start; height: 100vh; overflow-y: auto; }
   body[data-aba="Notas"] .main > .page.active > .panel { overflow-y: auto; overflow-x: hidden; }
 }
@@ -1501,7 +1501,12 @@ body .module-toolbar .toolbar-right #btnNovoRegistro::before { background-image:
 #gcSair { display: inline-flex; align-items: center; gap: 6px; }
 #gcGavSair { align-items: center; gap: 10px; }
 body.gc-drawer #gcGavSair { display: flex !important; }
-body:has(.sidebar.collapsed) #gcSair svg { display: none; }
+body:has(.sidebar.collapsed) #gcSair::before { content: none !important; }
+body:has(.sidebar.collapsed) #gcSair svg { display: block; width: 18px; height: 18px; }
+/* selo vermelho com o número centralizado */
+.nav-badge { line-height: 1; padding: 0 5px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
+.sidebar.collapsed .nav-badge { width: 16px; min-width: 16px; padding: 0; }
+.nav-badge { padding-top: 1px; }
 </style>
 <style>#gcLabs{position:fixed;inset:0;z-index:320;background:rgba(15,20,35,.5);display:flex;align-items:center;justify-content:center;padding:14px}
 #gcLabs .gl-box{background:var(--white,#fff);color:var(--text,#2b3a55);border-radius:18px;width:100%;max-width:520px;max-height:92vh;display:flex;flex-direction:column;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
@@ -1673,6 +1678,8 @@ body.gc-ro #btnNovoRegistro,body.gc-ro #btnImportarAgenda,body.gc-ro #btnLabs,bo
 .st-menu.st-janela .st-acoes .ico { width: auto; min-width: 52px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 10px; justify-content: center; font-size: 17px; }
 .st-menu.st-janela .st-x { position: absolute; right: 12px; top: 10px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; font-size: 24px; line-height: 1; color: #7A8496; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
 .st-menu.st-janela .st-x:hover { background: #F3F4F6; }
+
+.ag-grade td.hora { text-align: center; vertical-align: middle; padding: 0 4px; line-height: 1; }
 </style><link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js">
 <link rel="manifest" href="manifest.webmanifest">
@@ -8170,7 +8177,7 @@ window.toastTimer = setTimeout(() => toast.classList.remove('show'), (opcoes && 
       g.addEventListener('click', abrir); b.appendChild(g);
     }
     if (!document.getElementById('gcConfig')) {
-      var c = document.createElement('button'); c.type = 'button'; c.id = 'gcConfig'; c.textContent = 'Configurações';
+      var c = document.createElement('button'); c.type = 'button'; c.id = 'gcConfig'; c.title = 'Configurações'; c.setAttribute('aria-label', 'Configurações'); c.innerHTML = SVG.replace(/18/g, '19');
       c.addEventListener('click', abrir); document.body.appendChild(c);
     }
   }
@@ -8959,10 +8966,52 @@ window.toastTimer = setTimeout(() => toast.classList.remove('show'), (opcoes && 
     else if (st === 'pendente') h += '<div class="gp2-ver">Aguardando liberação, veja em Pedidos ›</div>';
     return h + '</div>';
   }
+  /* ===== Clinicorp (teste, só leitura): mostra quantos registros vêm e quais campos existem, sem exibir dados de pacientes ===== */
+  var cliRes = '';
+  function isoDia(d){ var x = new Date(Date.now() + d*86400000); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+  function painelCli(o, l){
+    o.querySelector('.gp2-dica').textContent = 'Teste de integração. Só lê; mostra contagem e nomes dos campos, não os dados dos pacientes. Limite do Clinicorp: 25 pedidos por hora.';
+    l.innerHTML = '<div class="gp2-c" style="cursor:default">' +
+      '<div class="gp2-btns" style="display:flex;flex-wrap:wrap;gap:6px">' +
+      '<button type="button" class="btn btn-primary" data-cli="prof">1. Testar conexão</button>' +
+      '<button type="button" class="btn btn-secondary" data-cli="orc">2. Orçamentos (60 dias)</button>' +
+      '<button type="button" class="btn btn-secondary" data-cli="ag">3. Agenda (14 dias)</button></div>' +
+      '<div style="margin-top:10px;font-size:12px;color:var(--muted)">Ou teste um caminho:</div>' +
+      '<input id="gcCliCam" placeholder="/estimates/list" style="width:100%;margin-top:4px;padding:8px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box">' +
+      '<input id="gcCliPar" placeholder="from=2026-11-01&to=2026-11-30" style="width:100%;margin-top:6px;padding:8px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box">' +
+      '<button type="button" class="btn btn-secondary" data-cli="x" style="margin-top:6px">Testar caminho</button>' +
+      '<div id="gcCliRes" style="margin-top:12px;font-size:13px;line-height:1.5;word-break:break-word">'+cliRes+'</div></div>';
+  }
+  function esc2(x){ return String(x == null ? '' : x).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function rodarCli(o, tipo){
+    var cam, par = {};
+    if (tipo === 'prof') cam = '/professional/list_all_professionals';
+    else if (tipo === 'orc') { cam = '/estimates/list'; par = { from: isoDia(-60), to: isoDia(0) }; }
+    else if (tipo === 'ag') { cam = '/appointment/list'; par = { from: isoDia(0), to: isoDia(14) }; }
+    else {
+      cam = (document.getElementById('gcCliCam').value || '').trim();
+      (document.getElementById('gcCliPar').value || '').split('&').forEach(function(kv){ var i = kv.indexOf('='); if (i > 0) par[kv.slice(0,i).trim()] = kv.slice(i+1).trim(); });
+    }
+    var box = document.getElementById('gcCliRes'); if (!box) return;
+    if (!cam) { box.textContent = 'Digite o caminho.'; return; }
+    box.textContent = 'Consultando o Clinicorp…';
+    Promise.resolve(sbx().functions.invoke('clinicorp-teste', { body: { caminho: cam, params: par } })).then(function(r){
+      var d = r && r.data, h;
+      if (!d) h = '<b>Não consegui chamar a função.</b><br>' + esc2((r && r.error && r.error.message) || 'Confira se a função clinicorp-teste foi publicada.');
+      else if (d.erro && d.status == null) h = '<b>' + esc2(d.erro) + '</b>';
+      else h = '<b>' + (d.ok ? 'Funcionou' : 'Erro ' + esc2(d.status)) + '</b> · ' + esc2(d.caminho) +
+        (d.total != null ? '<br>Registros: <b>' + d.total + '</b>' : '') +
+        (d.campos && d.campos.length ? '<br>Campos: ' + d.campos.map(esc2).join(', ') : '') +
+        (d.erro ? '<br>Resposta: ' + esc2(d.erro) : '') +
+        (d.limite_restante ? '<br>Pedidos restantes nesta hora: ' + esc2(d.limite_restante) : '');
+      cliRes = h; var b2 = document.getElementById('gcCliRes'); if (b2) b2.innerHTML = h;
+    });
+  }
   function desenhar(o){
     var l = o.querySelector('.gp2-lista'); if (!l) return;
     var t = o.querySelector('.gp2-abas');
-    t.innerHTML = '<button type="button" data-aba="eq" class="'+(aba==='eq'?'on':'')+'">Equipe</button><button type="button" data-aba="ped" class="'+(aba==='ped'?'on':'')+'">Pedidos'+(pendentes.length?' <i>'+pendentes.length+'</i>':'')+'</button>';
+    t.innerHTML = '<button type="button" data-aba="eq" class="'+(aba==='eq'?'on':'')+'">Equipe</button><button type="button" data-aba="ped" class="'+(aba==='ped'?'on':'')+'">Pedidos'+(pendentes.length?' <i>'+pendentes.length+'</i>':'')+'</button><button type="button" data-aba="cli" class="'+(aba==='cli'?'on':'')+'">Clinicorp</button>';
+    if (aba === 'cli') { painelCli(o, l); return; }
     if (aba === 'ped') {
       o.querySelector('.gp2-dica').textContent = 'Escolha o que cada pessoa pode ver ou editar e toque em Liberar. Quem você recusar é apagado.';
       l.innerHTML = pendentes.length ? pendentes.map(cartao).join('') : '<div class="gp2-vazio">Nenhum pedido de acesso no momento.</div>';
@@ -8989,6 +9038,7 @@ window.toastTimer = setTimeout(() => toast.classList.remove('show'), (opcoes && 
     document.body.appendChild(o); desenhar(o); consultar(); carregarEquipe();
     o.addEventListener('click', function(e){
       if (e.target === o || e.target.closest('[data-f]')) { fechar(); return; }
+      var bc = e.target.closest('[data-cli]'); if (bc) { rodarCli(o, bc.dataset.cli); return; }
       var tb = e.target.closest('.gp2-abas button');
       if (tb) { aba = tb.dataset.aba; aberto = ''; desenhar(o); if (aba === 'eq') carregarEquipe(); return; }
       var c = e.target.closest('.gp2-c'); if (!c) return;
