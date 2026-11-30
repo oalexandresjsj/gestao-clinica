@@ -779,6 +779,12 @@ font-size: 11px;
 min-width: 0;
 }
 .uppercase-input { text-transform: uppercase; }
+.pac-campo { position: relative; }
+.pac-lista { display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 30; max-height: 230px; overflow-y: auto; background: var(--white); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow); padding: 4px; }
+.pac-lista.aberta { display: block; }
+.pac-item { padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 12px; color: var(--text); }
+.pac-item.ativo, .pac-item:hover { background: var(--blue-light); color: var(--blue-dark); }
+.pac-vazio { padding: 8px 10px; font-size: 11px; color: var(--muted); }
 .field textarea { resize: vertical; min-height: 75px; }
 .field input:disabled, .date-input-text:disabled, .date-cal-btn:disabled {
 background: #F5F6F7;
@@ -1934,7 +1940,8 @@ body.gc-ro #btnNovoRegistro,body.gc-ro #btnImportarAgenda,body.gc-ro #btnLabs,bo
 <div class="module-toolbar">
 <div class="toolbar-left">
 <div class="search-box">
-<input type="text" id="searchInput" placeholder="Buscar registro..." oninput="renderizarTabela()">
+<input type="text" id="searchInput" placeholder="Buscar registro..." autocomplete="off" oninput="renderizarTabela(); buscaPacMostrar(this)" onkeydown="buscaPacTecla(event)" onblur="setTimeout(buscaPacFechar, 150)">
+<div class="pac-lista" id="buscaPacLista"></div>
 </div>
 <select class="filter-select" id="statusFilter" onchange="renderizarTabela()" style="display:none"></select>
 <button type="button" class="btn btn-primary" id="btnImportarAgenda" style="display:none" onclick="abrirImportacaoAgenda()">Importar agenda (PDF)</button>
@@ -3557,6 +3564,107 @@ const lista = obterNomesPacientesCadastrados();
 document.getElementById('listaPacientes').innerHTML = lista
 .map(nome => `<option value="${escaparAtributo(nome)}">`)
 .join('');
+}
+/* ===== Busca de paciente no agendamento: acha o trecho em qualquer parte do nome ===== */
+let pacAchados = [];
+let pacAtivo = 0;
+function pacNormaliza(s) {
+return semAcento(String(s || '').toLowerCase()).replace(/\s+/g, ' ').trim();
+}
+function pacientesQueCombinam(trecho) {
+const q = pacNormaliza(trecho);
+const termos = q.split(' ').filter(Boolean);
+if (!termos.length) return [];
+const achados = obterNomesPacientesCadastrados().filter(nome => {
+const alvo = pacNormaliza(nome);
+return termos.every(t => alvo.indexOf(t) >= 0);
+});
+// Ordem: nomes que começam com o que foi digitado primeiro; depois os que têm uma palavra começando com o trecho
+const posicao = nome => {
+const alvo = pacNormaliza(nome);
+if (alvo.indexOf(q) === 0) return 0;
+if ((' ' + alvo).indexOf(' ' + termos[0]) >= 0) return 1;
+return 2;
+};
+return achados.sort((a, b) => (posicao(a) - posicao(b)) || a.localeCompare(b, 'pt-BR')).slice(0, 12);
+}
+function pacBuscaMostrar(input) {
+const caixa = document.getElementById('agPacienteLista');
+if (!caixa) return;
+if (!String(input.value || '').trim()) { pacBuscaFechar(); return; }
+pacAchados = pacientesQueCombinam(input.value);
+pacAtivo = 0;
+caixa.innerHTML = pacAchados.length
+? pacAchados.map((nome, i) => `<div class="pac-item${i === 0 ? ' ativo' : ''}" onmousedown="event.preventDefault(); pacEscolher(${i})">${escaparHTML(nome)}</div>`).join('')
+: '<div class="pac-vazio">Nenhum paciente com esse trecho. Se for novo, cadastre antes.</div>';
+caixa.classList.add('aberta');
+}
+function pacBuscaFechar() {
+const caixa = document.getElementById('agPacienteLista');
+if (caixa) caixa.classList.remove('aberta');
+}
+function pacEscolher(i) {
+const input = document.getElementById('agPacienteInput');
+if (!input || !pacAchados[i]) return;
+input.value = pacAchados[i];
+pacBuscaFechar();
+}
+function pacBuscaTecla(e) {
+const caixa = document.getElementById('agPacienteLista');
+if (!caixa || !caixa.classList.contains('aberta')) return;
+if (e.key === 'Escape') { e.preventDefault(); pacBuscaFechar(); return; }
+const itens = caixa.querySelectorAll('.pac-item');
+if (!itens.length) return;
+if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+e.preventDefault();
+pacAtivo = (pacAtivo + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+itens.forEach((el, i) => el.classList.toggle('ativo', i === pacAtivo));
+itens[pacAtivo].scrollIntoView({ block: 'nearest' });
+} else if (e.key === 'Enter') {
+e.preventDefault();
+pacEscolher(pacAtivo);
+}
+}
+/* ===== Lista de nomes na busca principal (todas as abas) ===== */
+let buscaAchados = [];
+let buscaAtivo = 0;
+function buscaPacMostrar(input) {
+const caixa = document.getElementById('buscaPacLista');
+if (!caixa) return;
+if (!String(input.value || '').trim() || abaAtual === 'Boletos') { buscaPacFechar(); return; }
+buscaAchados = pacientesQueCombinam(input.value);
+buscaAtivo = 0;
+caixa.innerHTML = buscaAchados.length
+? buscaAchados.map((nome, i) => `<div class="pac-item${i === 0 ? ' ativo' : ''}" onmousedown="event.preventDefault(); buscaPacEscolher(${i})">${escaparHTML(nome)}</div>`).join('')
+: '<div class="pac-vazio">Nenhum nome com esse trecho.</div>';
+caixa.classList.add('aberta');
+}
+function buscaPacFechar() {
+const caixa = document.getElementById('buscaPacLista');
+if (caixa) caixa.classList.remove('aberta');
+}
+function buscaPacEscolher(i) {
+const input = document.getElementById('searchInput');
+if (!input || !buscaAchados[i]) return;
+input.value = buscaAchados[i];
+buscaPacFechar();
+renderizarTabela();
+}
+function buscaPacTecla(e) {
+const caixa = document.getElementById('buscaPacLista');
+if (!caixa || !caixa.classList.contains('aberta')) return;
+if (e.key === 'Escape') { e.preventDefault(); buscaPacFechar(); return; }
+const itens = caixa.querySelectorAll('.pac-item');
+if (!itens.length) return;
+if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+e.preventDefault();
+buscaAtivo = (buscaAtivo + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+itens.forEach((el, i) => el.classList.toggle('ativo', i === buscaAtivo));
+itens[buscaAtivo].scrollIntoView({ block: 'nearest' });
+} else if (e.key === 'Enter') {
+e.preventDefault();
+buscaPacEscolher(buscaAtivo);
+}
 }
 function obterListaCompletaIndicacoes() {
 const salvos = dados['Indicações'] || [];
@@ -6138,14 +6246,14 @@ document.getElementById('bolPop').classList.remove('aberto');
 }
 const campos = ABAS[abaAtual];
 const colunas = COLUNAS_LISTA[abaAtual] || campos.filter(c => c !== 'ID');
-const busca = (document.getElementById('searchInput').value || '').toLowerCase();
+const busca = pacNormaliza(document.getElementById('searchInput').value);
 const filtroStatus = document.getElementById('statusFilter').value;
 const baseRegistros = abaAtual === 'Indicações'
 ? obterListaCompletaIndicacoes()
 : (dados[abaAtual] || []);
 const _oculta = !busca && !filtroStatus && (abaAtual === 'Boletos' || abaAtual === 'Agenda');
 const filtrados = _oculta ? [] : baseRegistros.filter(registro => {
-const bateBusca = !busca || campos.some(campo => String(registro[campo] ?? '').toLowerCase().includes(busca));
+const bateBusca = !busca || campos.some(campo => pacNormaliza(registro[campo] ?? '').includes(busca));
 if (!bateBusca) return false;
 if (abaAtual === 'Agenda' && !busca && !agendaNoPeriodo(registro)) return false;
 if (abaAtual === 'Agenda' && !busca && !filtroStatus && ehDesmarcado(registro)) return false;
@@ -6585,6 +6693,9 @@ if (abaAtual === 'Indicações') {
 recalcularComissaoIndicacao();
 }
 document.getElementById('modalOverlay').classList.add('show');
+if (!registroEditando && abaAtual === 'Agenda') {
+setTimeout(() => { const campoPac = document.getElementById('agPacienteInput'); if (campoPac) campoPac.focus(); }, 60);
+}
 }
 function recalcularComissaoIndicacao() {
 if (abaAtual !== 'Indicações') return;
@@ -6669,6 +6780,15 @@ const obrigatorio = CAMPOS_OBRIGATORIOS.has(campo) ? 'required' : '';
 const ehPaciente = CAMPOS_PACIENTE.has(campo);
 const ehMaiusculo = CAMPOS_MAIUSCULO.has(campo);
 const valorTexto = valor == null ? '' : (ehMaiusculo ? String(valor).toUpperCase() : valor);
+if (campo === 'Paciente' && abaAtual === 'Agenda') {
+return `
+<div class="field pac-campo">
+<label>Paciente</label>
+<input type="text" id="agPacienteInput" name="Paciente" class="uppercase-input" value="${escaparAtributo(valorTexto)}" autocomplete="off" required placeholder="Digite parte do nome..." oninput="pacBuscaMostrar(this)" onkeydown="pacBuscaTecla(event)" onblur="setTimeout(pacBuscaFechar, 150)">
+<div class="pac-lista" id="agPacienteLista"></div>
+</div>
+`;
+}
 if (campo === 'Paciente' && abaAtual === 'Indicações') {
 const listaPacientes = obterNomesPacientesCadastrados();
 const valorNormalizado = String(valorTexto).toUpperCase();
@@ -7403,7 +7523,7 @@ salvarAlteracaoRapida('Notas', reg, { 'Nota': textoDaLista(L) });
 function renderizarNotas() {
 const el = document.getElementById('notasLista');
 const hoje = dataHojeISO();
-const busca = (document.getElementById('searchInput').value || '').toLowerCase();
+const busca = pacNormaliza(document.getElementById('searchInput').value);
 const todas = dados['Notas'] || [];
 const ehFeita = r => igual(r['Status'], 'Feita');
 const ehRevisar = r => !ehFeita(r) && ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''));
@@ -7417,7 +7537,7 @@ if (notasFiltro === 'pendentes' && ehFeita(r)) return false;
 if (notasFiltro === 'feitas' && !ehFeita(r)) return false;
 if (notasFiltro === 'revisar' && !ehRevisar(r)) return false;
 if (!notaNoPeriodo(r, notasPeriodo, hoje)) return false;
-return !busca || String(r['Nota'] || '').toLowerCase().includes(busca);
+return !busca || pacNormaliza(r['Nota']).includes(busca);
 }));
 const mesRef = notasMes || hoje.slice(0, 7);
 const mesTxt = MESES_NOTA[Number(mesRef.slice(5)) - 1] + ' ' + mesRef.slice(0, 4);
