@@ -785,6 +785,21 @@ min-width: 0;
 .pac-item { padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 12px; color: var(--text); }
 .pac-item.ativo, .pac-item:hover { background: var(--blue-light); color: var(--blue-dark); }
 .pac-vazio { padding: 8px 10px; font-size: 11px; color: var(--muted); }
+.ag-novo-modal { max-width: 720px; }
+.ag-novo-titulo { color: var(--blue-dark); font-size: 12px; font-weight: 700; margin: 16px 0 2px; }
+.ag-novo-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 7px; }
+.ag-novo-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: 9px; padding: 7px 4px; background: var(--white); color: var(--blue-dark); font-size: 12px; font-weight: 600; font-family: inherit; }
+.ag-novo-slot small { font-size: 9px; font-weight: 500; color: var(--muted); }
+.ag-novo-slot.livre { cursor: pointer; border-style: dashed; border-color: #C5CAD3; }
+.ag-novo-slot.livre:hover { border-color: var(--blue); background: var(--blue-light); }
+.ag-novo-slot.sel { background: var(--blue); border: 1px solid var(--blue); color: #fff; }
+.ag-novo-slot.sel small { color: #fff; }
+.ag-novo-slot.ocupado { background: var(--cream); color: #A3AAB8; cursor: not-allowed; }
+.ag-novo-slot.ocupado small { color: #A3AAB8; }
+.ag-novo-vazio { grid-column: 1 / -1; color: var(--muted); font-size: 11px; padding: 10px 0; }
+.ag-novo-aviso { min-height: 16px; margin-top: 10px; font-size: 11px; color: var(--muted); }
+.ag-novo-extra { display: none; gap: 8px; flex-wrap: wrap; }
+.ag-novo-extra.show { display: flex; }
 .field textarea { resize: vertical; min-height: 75px; }
 .field input:disabled, .date-input-text:disabled, .date-cal-btn:disabled {
 background: #F5F6F7;
@@ -1998,6 +2013,47 @@ body.gc-ro #btnNovoRegistro,body.gc-ro #btnImportarAgenda,body.gc-ro #btnLabs,bo
 <div class="modal-footer">
 <button type="button" class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
 <button type="submit" class="btn btn-primary" id="saveButton">Salvar registro</button>
+</div>
+</form>
+</div>
+</div>
+<div class="modal-overlay" id="agOverlay" onclick="if (event.target.id === 'agOverlay') fecharAgendamentoNovo()">
+<div class="modal ag-novo-modal">
+<div class="modal-header">
+<div class="modal-title">Novo agendamento</div>
+<button class="close-modal" type="button" onclick="fecharAgendamentoNovo()">×</button>
+</div>
+<form id="agForm" onsubmit="salvarAgendamentoNovo(event)" autocomplete="off">
+<div class="form-grid">
+<div class="field full pac-campo">
+<label>Paciente</label>
+<input type="text" id="agPacienteInput" class="uppercase-input" autocomplete="off" placeholder="Digite parte do nome..." oninput="pacBuscaMostrar(this); agNovoAtualizar()" onkeydown="pacBuscaTecla(event)" onblur="setTimeout(pacBuscaFechar, 150)">
+<div class="pac-lista" id="agPacienteLista"></div>
+</div>
+<div class="field">
+<label>Data</label>
+<input type="date" id="agNovoData" onchange="agNovoAtualizar()">
+</div>
+<div class="field">
+<label>Duração</label>
+<select id="agNovoDur" onchange="agNovoAtualizar()"></select>
+</div>
+<div class="field full">
+<label>Procedimento (opcional)</label>
+<input type="text" id="agNovoProc" autocomplete="off" placeholder="Digite o procedimento" oninput="agNovoAtualizar()">
+</div>
+</div>
+<div class="ag-novo-titulo" id="agNovoTitulo">Horários do dia</div>
+<div id="agNovoGrade" class="ag-novo-grade"></div>
+<input type="hidden" id="agNovoHorario">
+<div class="ag-novo-aviso" id="agNovoAviso"></div>
+<div class="modal-footer">
+<button type="button" class="btn btn-secondary" onclick="fecharAgendamentoNovo()">Cancelar</button>
+<div class="ag-novo-extra" id="agNovoExtra">
+<button type="button" class="btn btn-secondary" id="agNovoSoNomeBtn" onclick="agNovoSoNome()">Agendar só com o nome</button>
+<button type="button" class="btn btn-primary" id="agNovoCompletoBtn" onclick="agNovoCadastrarCompleto()">Cadastrar completo e agendar</button>
+</div>
+<button type="submit" class="btn btn-primary" id="agNovoSalvar">Agendar</button>
 </div>
 </form>
 </div>
@@ -3608,6 +3664,7 @@ const input = document.getElementById('agPacienteInput');
 if (!input || !pacAchados[i]) return;
 input.value = pacAchados[i];
 pacBuscaFechar();
+agNovoAtualizar();
 }
 function pacBuscaTecla(e) {
 const caixa = document.getElementById('agPacienteLista');
@@ -3665,6 +3722,145 @@ itens[buscaAtivo].scrollIntoView({ block: 'nearest' });
 e.preventDefault();
 buscaPacEscolher(buscaAtivo);
 }
+}
+/* ===== Novo agendamento: tela própria com grade de horários ===== */
+let agPendente = null; // agendamento esperando o cadastro completo do paciente
+function abrirAgendamentoNovo(pre) {
+pre = pre || {};
+registroEditando = null;
+const dataIni = pre['Data do atendimento'] ? converterParaISO(pre['Data do atendimento']) : '';
+document.getElementById('agNovoData').value = dataIni || dataHojeISO();
+document.getElementById('agPacienteInput').value = String(pre['Paciente'] || '').toUpperCase();
+document.getElementById('agNovoProc').value = pre['Procedimento'] || '';
+const selDur = document.getElementById('agNovoDur');
+selDur.innerHTML = '<option value="">Padrão (30 min)</option>' + (OPCOES['Duração'] || []).map(d => `<option value="${escaparAtributo(d)}">${escaparHTML(d)}</option>`).join('');
+selDur.value = pre['Duração'] || '';
+document.getElementById('agNovoHorario').value = normalizarHora(pre['Horário'] || '') || '';
+pacBuscaFechar();
+document.getElementById('agOverlay').classList.add('show');
+agNovoAtualizar();
+setTimeout(() => { const campo = document.getElementById('agPacienteInput'); if (campo) campo.focus(); }, 60);
+}
+function fecharAgendamentoNovo() {
+const ov = document.getElementById('agOverlay');
+if (ov) ov.classList.remove('show');
+pacBuscaFechar();
+}
+function montarAgendamentoNovo() {
+const horario = document.getElementById('agNovoHorario').value;
+const proc = String(document.getElementById('agNovoProc').value || '').trim();
+return {
+'Data do atendimento': document.getElementById('agNovoData').value,
+'Horário': normalizarHora(horario) || horario,
+'Paciente': String(document.getElementById('agPacienteInput').value || '').trim().toUpperCase(),
+'Procedimento': proc ? formatarProcedimento(proc) : '',
+'Status': 'Pendente',
+'Observações': '',
+'Duração': document.getElementById('agNovoDur').value
+};
+}
+function agNovoEscolherHorario(rotulo) {
+document.getElementById('agNovoHorario').value = rotulo;
+agNovoAtualizar();
+}
+function agNovoAtualizar() {
+const ov = document.getElementById('agOverlay');
+if (!ov || !ov.classList.contains('show')) return;
+const iso = document.getElementById('agNovoData').value;
+const dur = document.getElementById('agNovoDur').value;
+const proc = document.getElementById('agNovoProc').value;
+const nome = String(document.getElementById('agPacienteInput').value || '').trim().toUpperCase();
+const hidden = document.getElementById('agNovoHorario');
+const grade = document.getElementById('agNovoGrade');
+const titulo = document.getElementById('agNovoTitulo');
+const aviso = document.getElementById('agNovoAviso');
+// 1) grade de horários do dia
+let aviso1 = '';
+if (!iso) {
+grade.innerHTML = '<div class="ag-novo-vazio">Escolha a data.</div>';
+titulo.textContent = 'Horários do dia';
+} else {
+const [a, m, d] = iso.split('-').map(Number);
+const dow = new Date(a, m - 1, d).getDay();
+let horas = Array.from(slotsDoDiaSemana(dow)).sort((x, y) => x - y);
+if (!horas.length) {
+for (let x = 420; x < 1140; x += 30) horas.push(x);
+aviso1 = 'Este dia não tem expediente pela escala; mostrando horários padrão.';
+}
+titulo.textContent = 'Horários de ' + formatarData(iso) + ' (' + diaDaSemanaISO(iso) + ')';
+const sel = hidden.value;
+let selOk = false;
+grade.innerHTML = horas.map(x => {
+const rot = rotuloMinutos(x);
+const conf = conflitoAgenda({ 'Data do atendimento': iso, 'Horário': rot, 'Duração': dur, 'Procedimento': proc }, '');
+if (conf) return `<div class="ag-novo-slot ocupado" title="${escaparAtributo(conf)}">${rot}<small>ocupado</small></div>`;
+const marcado = rot === sel;
+if (marcado) selOk = true;
+return `<button type="button" class="ag-novo-slot livre${marcado ? ' sel' : ''}" onclick="agNovoEscolherHorario('${rot}')">${rot}<small>${marcado ? 'escolhido' : 'livre'}</small></button>`;
+}).join('');
+if (!selOk) hidden.value = '';
+}
+// 2) situação do paciente
+const cls = nome ? classificarPacienteAgenda(nome, '', dados['Pacientes'] || []) : null;
+const existe = !!cls && cls.tipo === 'existe';
+const novo = !!cls && !existe;
+const pronto = !!iso && !!hidden.value && !!nome;
+if (!nome) aviso.textContent = aviso1;
+else if (novo && cls.tipo === 'similar') aviso.textContent = 'Não achei "' + nome + '" exatamente. Parecido no cadastro: ' + cls.paciente['Paciente'] + '. Escolha esse na lista, ou cadastre.';
+else if (novo) aviso.textContent = '"' + nome + '" não está no cadastro. Cadastre o paciente completo e agende, ou agende só com o nome.';
+else aviso.textContent = aviso1;
+// 3) botões do rodapé
+document.getElementById('agNovoSalvar').style.display = existe ? '' : 'none';
+document.getElementById('agNovoSalvar').disabled = !(existe && pronto);
+document.getElementById('agNovoExtra').classList.toggle('show', novo);
+document.getElementById('agNovoSoNomeBtn').disabled = !pronto;
+document.getElementById('agNovoCompletoBtn').disabled = !pronto;
+}
+function agNovoCadastrarCompleto() {
+const ag = montarAgendamentoNovo();
+if (!ag['Paciente'] || !ag['Data do atendimento'] || !ag['Horário']) { mostrarToast('Escolha a data e um horário livre antes.'); return; }
+const conflito = conflitoAgenda(ag, '');
+if (conflito) { mostrarToast(conflito); return; }
+agPendente = { paciente: ag['Paciente'], dados: ag };
+fecharAgendamentoNovo();
+abrirPagina('Pacientes');
+abrirModal(null, { 'Paciente': ag['Paciente'] });
+mostrarToast('Complete o cadastro. Ao salvar, o horário será marcado.');
+}
+function agNovoSoNome() {
+const ag = montarAgendamentoNovo();
+if (!ag['Paciente'] || !ag['Data do atendimento'] || !ag['Horário']) { mostrarToast('Escolha a data e um horário livre.'); return; }
+criarPacientesNovos([{ 'Paciente': ag['Paciente'], 'Telefone': '' }], () => gravarAgendamentoNovo(ag, null));
+}
+function salvarAgendamentoNovo(event) {
+event.preventDefault();
+const ag = montarAgendamentoNovo();
+if (!ag['Paciente'] || !ag['Data do atendimento'] || !ag['Horário']) { mostrarToast('Escolha o paciente, a data e um horário livre.'); return; }
+const existe = classificarPacienteAgenda(ag['Paciente'], '', dados['Pacientes'] || []).tipo === 'existe';
+if (!existe) { mostrarToast('Esse paciente não está no cadastro. Use uma das opções abaixo.'); return; }
+gravarAgendamentoNovo(ag, null);
+}
+function gravarAgendamentoNovo(ag, depois) {
+const conflito = conflitoAgenda(ag, '');
+if (conflito) { mostrarToast(conflito); agNovoAtualizar(); return; }
+const botao = document.getElementById('agNovoSalvar');
+botao.disabled = true;
+botao.textContent = 'Salvando...';
+const falhar = (erro) => {
+console.error(erro);
+botao.disabled = false;
+botao.textContent = 'Agendar';
+mostrarToast('Não foi possível salvar. Verifique a conexão e tente novamente.');
+};
+chamarServidor('adicionarRegistro', ['Agenda', ag], (resposta) => {
+botao.disabled = false;
+botao.textContent = 'Agendar';
+fecharAgendamentoNovo();
+carregarDados(() => {
+mostrarToast(resposta?.mensagem || 'Agendado.');
+if (depois) depois();
+});
+}, falhar);
 }
 function obterListaCompletaIndicacoes() {
 const salvos = dados['Indicações'] || [];
@@ -6654,6 +6850,7 @@ return `<span class="status ${escaparAtributo(classe)}">${escaparHTML(valor)}</s
 return escaparHTML(valor);
 }
 function abrirModal(id = null, dadosPrePreenchidos = null) {
+if (!id && abaAtual === 'Agenda') { abrirAgendamentoNovo(dadosPrePreenchidos || {}); return; }
 const ehVirtual = ehRegistroVirtual(id);
 registroEditando = ehVirtual ? null : id;
 let registro;
@@ -6693,9 +6890,6 @@ if (abaAtual === 'Indicações') {
 recalcularComissaoIndicacao();
 }
 document.getElementById('modalOverlay').classList.add('show');
-if (!registroEditando && abaAtual === 'Agenda') {
-setTimeout(() => { const campoPac = document.getElementById('agPacienteInput'); if (campoPac) campoPac.focus(); }, 60);
-}
 }
 function recalcularComissaoIndicacao() {
 if (abaAtual !== 'Indicações') return;
@@ -6923,9 +7117,14 @@ botao.textContent = 'Salvando...';
 const editando = registroEditando;
 const abaSalva = abaAtual;
 const concluir = (resposta) => {
+const pendAg = (!editando && abaSalva === 'Pacientes' && agPendente && String(dadosFormulario['Paciente'] || '').trim().toUpperCase() === agPendente.paciente) ? agPendente : null;
 botao.disabled = false;
 botao.textContent = 'Salvar registro';
 fecharModal();
+if (pendAg) {
+carregarDados(() => { mostrarToast('Paciente cadastrado. Agendando...'); gravarAgendamentoNovo(pendAg.dados, null); });
+return;
+}
 const terminar = () => carregarDados(() => {
 mostrarToast(resposta?.mensagem || (editando ? 'Registro atualizado.' : 'Registro cadastrado.'));
 verificarProximoPassoOrcamento(abaSalva, dadosFormulario);
@@ -6999,6 +7198,7 @@ mostrarToast('Registro excluído.');
 });
 }
 function fecharModal() {
+agPendente = null;
 document.getElementById('modalOverlay').classList.remove('show');
 document.getElementById('recordForm').reset();
 registroEditando = null;
