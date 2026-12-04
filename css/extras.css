@@ -1,0 +1,21 @@
+#gcLogin{position:fixed;inset:0;z-index:100000;background:#F7F5F1;display:flex;align-items:center;justify-content:center;padding:20px;font-family:'Nunito','Segoe UI',system-ui,sans-serif;color:#2B3445}
+#gcLogin *{box-sizing:border-box}
+#gcLogin .gc-card{width:100%;max-width:400px;background:#fff;border-radius:20px;padding:30px 28px 26px;box-shadow:0 14px 40px rgba(42,53,69,.10)}
+#gcLogin .gc-marca{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+#gcLogin .gc-logo{width:44px;height:44px;border-radius:12px;background:#F4721E;color:#fff;font-weight:800;font-size:24px;display:flex;align-items:center;justify-content:center}
+#gcLogin .gc-marca b{font-size:15px;line-height:1.15;color:#354761;letter-spacing:.3px;text-transform:uppercase}
+#gcLogin h1{font-size:22px;margin:0 0 6px;font-weight:800;color:#1F2937}
+#gcLogin p{margin:0 0 18px;font-size:13px;color:#89909B;line-height:1.5}
+#gcLogin label{display:block;font-size:12px;font-weight:700;margin:14px 0 6px;color:#354761}
+#gcLogin input{width:100%;padding:12px 14px;border:1.5px solid #DDE2EA;border-radius:12px;font:inherit;font-size:14px;background:#FAFBFC;outline:none}
+#gcLogin input:focus{border-color:#F4721E;background:#fff}
+#gcLogin button{font:inherit;cursor:pointer;border:none;border-radius:12px;padding:12px 18px;font-weight:800;font-size:14px}
+#gcLogin .gc-pri{width:100%;background:#F4721E;color:#fff;margin-top:20px}
+#gcLogin .gc-pri:disabled{opacity:.6;cursor:wait}
+#gcLogin .gc-link{display:block;width:100%;background:none;color:#4D6080;font-weight:700;font-size:12.5px;margin-top:10px;padding:8px 0}
+#gcLogin .gc-ver{background:none;color:#89909B;font-weight:700;font-size:12px;padding:6px 0 0}
+#gcLogin .gc-erro{color:#C85B5B;font-size:12.5px;font-weight:700;margin-top:12px;min-height:16px}
+#gcLogin .gc-det{font-size:10.5px;color:#89909B;margin-top:4px;word-break:break-word}
+#gcLogin.gc-oculto,#gcSair.gc-oculto,#gcLogin .gc-oculto{display:none!important}
+#gcSair{position:fixed;left:10px;bottom:10px;z-index:99990;background:#354761;color:#fff;border:none;border-radius:999px;padding:6px 12px;font:700 11px 'Nunito',Arial,sans-serif;cursor:pointer;opacity:.85}
+#gcSair:hover{opacity:1}

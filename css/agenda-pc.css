@@ -1,0 +1,110 @@
+#agCalBox, #agLemb { display: none; }
+#sbRolagem { display: contents; }
+@media (min-width: 701px) {
+  /* barra recolhida: o rosto da logo não pode ser cortado */
+  .sidebar.collapsed .brand { padding-left: 0; padding-right: 0; justify-content: center; }
+  .sidebar.collapsed .brand-icon { flex: none; }
+  /* tela mais cheia: sem título e sem faixa de pendências na Agenda */
+  body[data-aba="Agenda"] .topbar { display: none; }
+  body[data-aba="Agenda"] #faixaPendencias { display: none !important; }
+  body[data-aba="Agenda"] .main { padding-top: 12px; padding-bottom: 12px; }
+  body[data-aba="Agenda"] #page-module { margin-top: 0; }
+  body[data-aba="Agenda"] #page-module > .panel { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; padding-top: 14px; }
+  body[data-aba="Agenda"] #agendaPainel { grid-row: 1; margin-bottom: 8px; }
+  body[data-aba="Agenda"] #agendaGrade { grid-row: 2; max-height: none !important; height: 100% !important; min-height: 0; overflow-y: auto !important; }
+  body[data-aba="Agenda"] #agendaPainel .ag-dias { display: none; }
+  body[data-aba="Agenda"] #agendaGrade > .table-wrap { height: auto; }
+
+  /* barra lateral azul compacta na Agenda */
+  body[data-aba="Agenda"] .sidebar { overflow: hidden; height: 100vh; max-height: 100vh; padding-top: 10px; padding-bottom: 8px; }
+  body[data-aba="Agenda"] .app { min-height: 0; height: 100vh; }
+  body[data-aba="Agenda"] .sidebar .brand { height: auto; margin: 0 0 2px; padding: 2px 8px; }
+  body[data-aba="Agenda"] .sidebar .nav-label { display: none; }
+  body[data-aba="Agenda"] .sidebar #gcTogSide { padding: 0 6px 0; }
+  body[data-aba="Agenda"] .sidebar .nav { gap: 1px; }
+  body[data-aba="Agenda"] .sidebar .nav-btn { height: 31px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+  body[data-aba="Agenda"] .sidebar #sbRolagem { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 4px -4px 52px; padding: 0 4px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent; }
+  body[data-aba="Agenda"] .sidebar:not(.collapsed) #agCalBox { display: block; flex: none; margin: 6px 6px 4px; padding: 8px 0 10px; border-top: 1px solid rgba(255,255,255,.16); border-bottom: 1px solid rgba(255,255,255,.16); }
+  body[data-aba="Agenda"] .sidebar:not(.collapsed) #agLemb { display: flex; flex: none; margin: 12px 2px 6px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.16); }
+
+  /* topo: ‹ Hoje ›  + busca + ícones */
+  body[data-aba="Agenda"] #agendaPainel .ag-semana { flex-wrap: nowrap; gap: 12px; margin: 0; }
+  .agnav { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .agnav button { border: 1px solid var(--border); background: #fff; color: var(--blue-dark); border-radius: 999px; height: 34px; min-width: 34px; padding: 0 12px; font: inherit; font-weight: 700; cursor: pointer; }
+  .agnav button:hover { background: var(--blue-light); }
+  .agnav .hj { color: #fff; background: var(--orange); border-color: var(--orange); }
+  .agbusca { position: relative; flex: 1 1 auto; max-width: 560px; display: flex; align-items: center; }
+  .agbusca svg { position: absolute; left: 13px; color: var(--muted); pointer-events: none; }
+  .agbusca input { width: 100%; height: 36px; border: 1px solid var(--border); background: #FAF9F7; border-radius: 999px; padding: 0 14px 0 38px; font: inherit; font-size: 13px; color: var(--text); outline: none; }
+  .agbusca input:focus { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(61,90,140,.12); }
+  #agBuscaRes { display: none; position: absolute; top: 42px; left: 0; right: 0; z-index: 30; background: #fff; border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 30px rgba(31,41,55,.16); padding: 6px; max-height: 340px; overflow-y: auto; }
+  #agBuscaRes button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 9px; padding: 8px 10px; font: inherit; cursor: pointer; }
+  #agBuscaRes button:hover { background: var(--blue-light); }
+  #agBuscaRes b { font-size: 13px; color: var(--blue-dark); }
+  #agBuscaRes span { font-size: 12px; color: var(--muted); }
+  .agb-vazio { padding: 10px; font-size: 12.5px; color: var(--muted); }
+  body[data-aba="Agenda"] #agendaPainel .ag-semana > .bol-chips { margin-left: auto; flex: none; }
+
+  /* calendário (sobre o azul) */
+  #agCal { flex: none; }
+  .agc-topo { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin-bottom: 4px; }
+  .agc-mes { flex: 1; border: 0; background: transparent; font: inherit; font-weight: 800; font-size: 13.5px; color: #fff; cursor: pointer; }
+  .agc-nav { border: 0; background: transparent; width: 26px; height: 26px; border-radius: 50%; font-size: 17px; color: rgba(255,255,255,.75); cursor: pointer; }
+  .agc-nav:hover { background: rgba(255,255,255,.14); color: #fff; }
+  .agc-sem, .agc-grade { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .agc-sem span { text-align: center; font-size: 10px; font-weight: 700; color: rgba(255,255,255,.55); padding: 2px 0 3px; }
+  .agc-dia { position: relative; border: 0; background: transparent; height: 25px; font: inherit; font-size: 12px; color: #fff; cursor: pointer; border-radius: 0; }
+  .agc-dia.fora { color: rgba(255,255,255,.32); }
+  .agc-dia.sem { background: rgba(255,255,255,.14); }
+  .agc-dia.sem-i { border-radius: 14px 0 0 14px; }
+  .agc-dia.sem-f { border-radius: 0 14px 14px 0; }
+  .agc-dia { isolation: isolate; }
+  .agc-dia.hoje { font-weight: 800; }
+  .agc-dia.hoje::after { content: ''; position: absolute; left: 50%; top: 50%; width: 25px; height: 25px; margin: -12.5px 0 0 -12.5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--orange); pointer-events: none; }
+  .agc-dia.sel { color: var(--blue-dark); font-weight: 800; }
+  .agc-dia:not(.sel):hover::before { content: ''; position: absolute; left: 50%; top: 50%; width: 25px; height: 25px; margin: -12.5px 0 0 -12.5px; border-radius: 50%; background: rgba(255,255,255,.24); z-index: -1; }
+  .agc-dia.sel::before { content: ''; position: absolute; left: 50%; top: 50%; width: 25px; height: 25px; margin: -12.5px 0 0 -12.5px; border-radius: 50%; background: #fff; z-index: -1; }
+  .agc-dia i { position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #F9A15A; }
+
+  /* lembretes (sobre o azul) */
+  #agLemb { flex-direction: column; gap: 4px; }
+  .agl-titulo { font-weight: 800; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.6); margin: 2px 4px 4px; }
+  .agl-bloco { border-radius: 10px; }
+  .agl-bloco.aberto { background: rgba(255,255,255,.1); }
+  .agl-bloco.urg .agl-nome::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #FF8A8A; margin-right: 7px; vertical-align: 1px; }
+  .agl-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; border-radius: 10px; padding: 7px 8px; font: inherit; color: #fff; cursor: pointer; text-align: left; }
+  .agl-item:hover { background: rgba(255,255,255,.12); }
+  .agl-nome { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agl-seta { color: rgba(255,255,255,.6); font-size: 12px; flex: none; }
+  .agl-det { padding: 2px 10px 10px; font-size: 11.5px; line-height: 1.4; color: rgba(255,255,255,.85); display: flex; flex-direction: column; gap: 3px; }
+  .agl-tag { align-self: flex-start; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; background: rgba(255,255,255,.18); color: #fff; border-radius: 999px; padding: 1px 8px; }
+  .agl-tag.atraso { background: #C84B4B; }
+  .agl-ir { align-self: flex-start; border: 0; background: transparent; color: #FFD2A8; font: inherit; font-size: 11.5px; font-weight: 700; padding: 2px 0; cursor: pointer; }
+  .agl-mais { border: 0; background: transparent; color: #FFD2A8; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-align: left; padding: 4px 8px; }
+  .agl-vazio { font-size: 12px; color: rgba(255,255,255,.65); padding: 4px 8px; }
+
+  .ag-grade th .q { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--muted); background: #ECEDEF; border-radius: 9px; padding: 0 6px; line-height: 16px; vertical-align: 1px; }
+  .ag-grade th.sel { color: var(--blue-dark); box-shadow: inset 0 -2px 0 var(--blue); }
+}
+
+#agTip { position: fixed; z-index: 1300; display: none; max-width: 300px; background: #1B2330; color: #fff; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; box-shadow: 0 8px 24px rgba(27,35,48,.25); white-space: pre-line; pointer-events: none; }
+.st-menu .st-info { font-size: 12px; color: #5B6577; padding: 0 6px 6px; max-width: 220px; line-height: 1.4; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+
+#stFundo { position: fixed; inset: 0; z-index: 1190; background: rgba(27,35,48,.28); pointer-events: none; }
+.st-menu.st-janela { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(460px, 92vw); max-height: 88vh; overflow-y: auto; padding: 22px 24px 20px; border-radius: 16px; box-shadow: 0 24px 70px rgba(27,35,48,.35); display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; z-index: 1200; }
+.st-menu.st-janela > * { min-width: 0; }
+.st-menu.st-janela .st-nome, .st-menu.st-janela .st-info, .st-menu.st-janela .st-tel, .st-menu.st-janela .st-sep, .st-menu.st-janela .st-acoes { grid-column: 1 / -1; }
+.st-menu.st-janela .st-nome { font-size: 17px; line-height: 1.3; max-width: none; white-space: normal; padding: 0 28px 12px 0; margin: 0; }
+.st-menu.st-janela .st-info { font-size: 14px; line-height: 1.55; color: #3B4352; max-width: none; padding: 0 0 12px; margin: 0; }
+.st-menu.st-janela .st-info div { margin-bottom: 6px; }
+.st-menu.st-janela .st-info div:last-child { margin-bottom: 0; }
+.st-menu.st-janela .st-tel { font-size: 15px; padding: 11px 14px; margin: 0; border-radius: 10px; }
+.st-menu.st-janela button:not(.st-x):not(.ico):not(.st-tel) { padding: 11px 12px; font-size: 14px; border: 1px solid var(--border); border-radius: 10px; }
+.st-menu.st-janela button.ativo { border-color: #B8C6E0; }
+.st-menu.st-janela .st-sep { margin: 4px 0 0; }
+.st-menu.st-janela .st-acoes { gap: 12px; padding-top: 4px; }
+.st-menu.st-janela .st-acoes .ico { width: auto; min-width: 52px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 10px; justify-content: center; font-size: 17px; }
+.st-menu.st-janela .st-x { position: absolute; right: 12px; top: 10px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; font-size: 24px; line-height: 1; color: #7A8496; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.st-menu.st-janela .st-x:hover { background: #F3F4F6; }
+
+.ag-grade td.hora { text-align: center; vertical-align: middle; padding: 0 4px; line-height: 1; }
