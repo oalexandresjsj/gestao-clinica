@@ -82,7 +82,7 @@
         var t = bar.querySelector('.titulo'); if (t) t.remove();
         bar.querySelectorAll('.bol-chip').forEach(function(b){ var o = b.getAttribute('onclick')||''; if (/mudarSemanaAgenda|irParaHojeAgenda|escolherDiaAgenda/.test(o)) b.remove(); });
         var bus = document.createElement('div'); bus.className = 'agbusca';
-        bus.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="agBusca" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar paciente na agenda..." onfocus="gcAgBuscar(this.value)" oninput="gcAgBuscar(this.value)" onkeydown="gcAgTecla(event)"><div id="agBuscaRes"></div>';
+        bus.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="agBusca" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar paciente..." onfocus="gcAgBuscar(this.value)" oninput="gcAgBuscar(this.value)" onkeydown="gcAgTecla(event)"><div id="agBuscaRes"></div>';
         var nav = document.createElement('div'); nav.className = 'agnav';
         nav.innerHTML = '<button type="button" title="Semana anterior" onclick="gcAgSemana(-1)">‹</button><button type="button" class="hj" onclick="gcAgHoje()">Hoje</button><button type="button" title="Próxima semana" onclick="gcAgSemana(1)">›</button>';
         bar.insertBefore(bus, bar.firstChild); bar.insertBefore(nav, bar.firstChild);
@@ -112,41 +112,20 @@
   if (typeof af === 'function') window.atualizarFaixaPendencias = function(){ var r = af.apply(this, arguments); try { pos(); setTimeout(ajustaAltura, 0); } catch(e){} return r; };
   window.addEventListener('resize', function(){ try { ajustaAltura(); } catch(e){} });
   window.gcAgLemb = function(i){ var t = (window.gcAgItens||[])[i]; if (!t) return; var k = (t.tag||'') + '|' + (t.titulo||''); aberto = aberto === k ? '' : k; pos(); };
-  function resultadosBusca(q){
-    var chaves = semAcento(String(q||'')).toLowerCase().split(/\s+/).filter(Boolean); if (!chaves.length) return [];
-    var hoje = dataHojeISO(), l = [], dig = pacDigitosDaBusca(q);
-    (dados['Agenda']||[]).forEach(function(r){
-      if (ehDesmarcado(r)) return; var d = converterParaISO(r['Data do atendimento']); if (!d) return;
-      var n = semAcento(String(r['Paciente']||'')).toLowerCase();
-      if (chaves.every(function(c){ return n.indexOf(c) >= 0; }) || (dig && pacSoDigitos(r['Telefone']).indexOf(dig) >= 0)) l.push({ r: r, d: d });
-    });
-    var fut = l.filter(function(x){ return x.d >= hoje; }).sort(function(a,b){ return a.d < b.d ? -1 : 1; });
-    var pas = l.filter(function(x){ return x.d < hoje; }).sort(function(a,b){ return a.d < b.d ? 1 : -1; });
-    return fut.concat(pas);
-  }
-  // Ao clicar na busca vazia: lista os pacientes cadastrados; escolher um mostra os agendamentos dele
+  // Busca qualquer paciente cadastrado: a lista só aparece ao digitar; escolher um abre o perfil dele
   window.gcAgEscolhePac = function(i){
-    var p = (window.gcAgSugPac||[])[i], inp = document.getElementById('agBusca'); if (!p || !inp) return;
-    inp.value = p.nome; inp.focus(); gcAgBuscar(p.nome);
+    var p = (window.gcAgSugPac||[])[i]; if (!p) return;
+    gcAgLimpaBusca();
+    if (typeof window.gcAbrirPerfilPaciente === 'function') window.gcAbrirPerfilPaciente(p.nome);
   };
   window.gcAgBuscar = function(q){
     var box = document.getElementById('agBuscaRes'); if (!box) return;
-    if (!String(q||'').trim()) {
-      var inp = document.getElementById('agBusca');
-      if (!inp || document.activeElement !== inp) { box.style.display = 'none'; box.innerHTML = ''; return; }
-      window.gcAgSugPac = pacientesBusca('');
-      box.style.display = 'block';
-      box.innerHTML = gcAgSugPac.length ? gcAgSugPac.map(function(p, i){
-        return '<button type="button" onclick="gcAgEscolhePac(' + i + ')"><b>' + escaparHTML(bonito(p.nome)) + '</b>' + (p.tel ? '<span>' + escaparHTML(p.tel) + '</span>' : '') + '</button>';
-      }).join('') : '<div class="agb-vazio">Nenhum paciente encontrado.</div>';
-      return;
-    }
-    var res = resultadosBusca(q);
+    if (!String(q||'').trim()) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    window.gcAgSugPac = pacientesBusca(q).slice(0, 30);
     box.style.display = 'block';
-    box.innerHTML = res.length ? res.map(function(x){
-      var hr = String(x.r['Horário']||'').slice(0,5), pr = x.r['Procedimento'] ? ' · ' + formatarProcedimento(x.r['Procedimento']) : '';
-      return '<button type="button" onclick="gcAgData(\'' + x.d + '\'); gcAgLimpaBusca()"><b>' + escaparHTML(bonito(x.r['Paciente'])) + '</b><span>' + formatarData(x.d) + ' (' + diaDaSemanaISO(x.d) + ')' + (hr ? ' · ' + hr : '') + escaparHTML(pr) + '</span></button>';
-    }).join('') : '<div class="agb-vazio">Nenhum agendamento encontrado.</div>';
+    box.innerHTML = gcAgSugPac.length ? gcAgSugPac.map(function(p, i){
+      return '<button type="button" onclick="gcAgEscolhePac(' + i + ')"><b>' + escaparHTML(bonito(p.nome)) + '</b>' + (p.tel ? '<span>' + escaparHTML(p.tel) + '</span>' : '') + '</button>';
+    }).join('') : '<div class="agb-vazio">Nenhum paciente encontrado.</div>';
   };
   window.gcAgLimpaBusca = function(){ var i = document.getElementById('agBusca'); if (i) i.value = ''; gcAgBuscar(''); };
   window.gcAgTecla = function(e){ if (e.key === 'Escape') gcAgLimpaBusca(); if (e.key === 'Enter') { var b = document.querySelector('#agBuscaRes button'); if (b) b.click(); } };
