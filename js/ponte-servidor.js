@@ -122,6 +122,10 @@ agendaSincronizadaNaSessao = true;
 sincronizarPacientesDaAgenda(true);
 }
 if (typeof callbackPosCarga === 'function') callbackPosCarga();
+if (window.gcFecharCarregamento) window.gcFecharCarregamento();
+}, () => {
+if (window.gcFecharCarregamento) window.gcFecharCarregamento();
+mostrarToast('Ocorreu um erro ao comunicar com o banco.');
 });
 }
 function obterNomesPacientesCadastrados() {

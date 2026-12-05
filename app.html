@@ -23,7 +23,7 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Nunito:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/principal.css?v=20261204b">
 
-<link rel="stylesheet" href="css/extras.css?v=20261204a">
+<link rel="stylesheet" href="css/extras.css?v=20261205a">
 <link rel="stylesheet" id="gcMobile" href="css/celular.css?v=20261204b">
 <link rel="stylesheet" id="gcPrefs" href="css/tema-e-preferencias.css?v=20261204a">
 <link rel="stylesheet" href="css/laboratorios.css?v=20261204a"><link rel="stylesheet" href="css/agenda-pc.css?v=20261205a"><link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -38,10 +38,10 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <script>if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){try{navigator.serviceWorker.register("sw.js").catch(function(){})}catch(e){}})}</script>
 </head>
 <body>
-<div id="gcLogin">
+<div id="gcLogin" class="gc-carregando">
   <div class="gc-card">
     <div class="gc-marca"><div class="gc-logo" style="background:transparent;width:54px;height:68px"><img alt="" src="icones/logo.png" style="width:54px;height:68px;object-fit:contain;display:block"></div><b style="font-size:13px;line-height:1.25;text-transform:none;font-weight:600">Developed by<br><span style="font-size:20px;font-weight:800">Alexandre</span></b></div>
-    <div id="gcCarregando"><p>Verificando acesso…</p></div>
+    <div id="gcCarregando"><p>Verificando acesso…</p><div class="gc-pontos"><span></span><span></span><span></span></div></div>
     <form id="gcForm" class="gc-oculto" autocomplete="on" onsubmit="return false">
       <h1>Entrar</h1>
       <p>Acesso restrito à equipe autorizada.</p>
@@ -121,7 +121,7 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <button class="menu-toggle-btn" id="menuToggleBtn" onclick="alternarMenu()" title="Exibir ou recolher menu lateral">☰</button>
 <div>
 <h1 class="page-title" id="pageTitle">Agenda</h1>
-<div class="page-subtitle" id="pageSubtitle">Central de ligações, cobranças e tarefas do dia</div>
+<div class="page-subtitle" id="pageSubtitle"></div>
 </div>
 <div class="rotina-abas" id="rotinaAbas" style="display:none"><button type="button" id="rotinaAbaHoje" onclick="abrirPagina('dashboard')">Hoje</button><button type="button" id="rotinaAbaTarefas" onclick="abrirPagina('Rotina')">Tarefas</button></div>
 </div>
@@ -397,12 +397,12 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="js/modo-teste.js?v=20261204a"></script>
-<script src="js/login.js?v=20261204a"></script>
+<script src="js/login.js?v=20261205a"></script>
 <script src="js/config-abas.js?v=20261204a"></script>
 <script src="js/dados-supabase.js?v=20261204b"></script>
 <script src="js/agendar-por-texto.js?v=20261204a"></script>
 <script src="js/voz-ordens.js?v=20261204a"></script>
-<script src="js/ponte-servidor.js?v=20261204b"></script>
+<script src="js/ponte-servidor.js?v=20261205a"></script>
 <script src="js/busca-pacientes.js?v=20261204a"></script>
 <script src="js/agendamento-novo.js?v=20261204a"></script>
 <script src="js/navegacao-e-metricas.js?v=20261204a"></script>
@@ -424,4 +424,4 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <!-- ===== Perfil individual do paciente (abre ao clicar no nome) ===== -->
 <link rel="stylesheet" href="css/perfil-paciente.css?v=20261204a">
 <script src="js/perfil-paciente.js?v=20261204a"></script></body>
-</html>
+</html>

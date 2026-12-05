@@ -19,3 +19,12 @@
 #gcLogin.gc-oculto,#gcSair.gc-oculto,#gcLogin .gc-oculto{display:none!important}
 #gcSair{position:fixed;left:10px;bottom:10px;z-index:99990;background:#354761;color:#fff;border:none;border-radius:999px;padding:6px 12px;font:700 11px 'Nunito',Arial,sans-serif;cursor:pointer;opacity:.85}
 #gcSair:hover{opacity:1}
+/* Tela de carregamento: brilho passando sobre a logo + bolinhas piscando */
+#gcLogin .gc-logo{position:relative;overflow:hidden}
+#gcLogin.gc-carregando .gc-logo::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.85) 50%,transparent 70%);background-size:250% 100%;-webkit-mask:url(../icones/logo.png) center/contain no-repeat;mask:url(../icones/logo.png) center/contain no-repeat;animation:gcBrilho 1.6s linear infinite}
+@keyframes gcBrilho{from{background-position:150% 0}to{background-position:-100% 0}}
+#gcLogin .gc-pontos{display:flex;gap:7px;justify-content:center;margin-top:4px}
+#gcLogin .gc-pontos span{width:9px;height:9px;border-radius:50%;background:#F4721E;animation:gcPonto 1.2s ease-in-out infinite}
+#gcLogin .gc-pontos span:nth-child(2){animation-delay:.2s}
+#gcLogin .gc-pontos span:nth-child(3){animation-delay:.4s}
+@keyframes gcPonto{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}

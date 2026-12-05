@@ -13,6 +13,7 @@
 
   function mostrar(qual) {
     $('gcCarregando').classList.toggle('gc-oculto', qual !== 'carregando');
+    $('gcLogin').classList.toggle('gc-carregando', qual === 'carregando');
     $('gcForm').classList.toggle('gc-oculto', qual !== 'login');
     $('gcFormCad').classList.toggle('gc-oculto', qual !== 'cadastro');
     $('gcPend').classList.toggle('gc-oculto', qual !== 'pendente');
@@ -49,7 +50,11 @@
       return;
     }
     window.gcPerfil = p.data;
-    $('gcLogin').classList.add('gc-oculto');
+    /* a tela da logo continua até a agenda carregar (ponte-servidor.js chama gcFecharCarregamento); 15 s no máximo */
+    mostrar('carregando');
+    $('gcCarregando').querySelector('p').textContent = 'Carregando a agenda…';
+    window.gcFecharCarregamento = function () { $('gcLogin').classList.add('gc-oculto'); $('gcLogin').classList.remove('gc-carregando'); };
+    setTimeout(window.gcFecharCarregamento, 15000);
     $('gcSair').classList.remove('gc-oculto');
     ["click", "keydown", "mousemove", "touchstart", "scroll", "wheel", "pointerdown"].forEach(function (ev) { document.addEventListener(ev, reiniciarOcioso, { passive: true, capture: true }); });
     reiniciarOcioso();
