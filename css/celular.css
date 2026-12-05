@@ -202,3 +202,22 @@
   @keyframes gcGav{from{transform:translateX(-100%)}to{transform:none}}
   @keyframes gcGavBg{from{opacity:0}to{opacity:1}}
 }
+
+/* 04/12/2026 — Celular: painel "Hoje" com botões em grade e tabelas viram cartões
+   (Pacientes, Laboratório, Orçamentos, Indicações, Rotina...). Boletos e Pós-op já têm cartões próprios. */
+@media (max-width: 700px) {
+  #page-dashboard .panel-header { flex-direction: column; align-items: stretch; gap: 10px; }
+  #page-dashboard .panel-header .toolbar-left { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #page-dashboard .panel-header .toolbar-left > * { width: 100%; margin: 0; }
+  #page-dashboard .panel-header .toolbar-left > :nth-child(4) { grid-column: span 2; }
+
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap thead { display: none; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap table { min-width: 0 !important; width: 100% !important; display: block; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap tbody { display: block; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 11px 12px; border-bottom: 1px solid rgba(0,0,0,.07); }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap td { padding: 0 !important; border: 0 !important; max-width: none !important; min-width: 0 !important; width: auto !important; font-size: 12.5px; white-space: normal; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap td.gc-vazio { display: none; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap td:first-child { flex: 1 1 100%; font-weight: 700; font-size: 13.5px; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap td.sticky-actions { position: static !important; flex: 1 1 100%; background: none !important; box-shadow: none !important; margin-top: 4px; }
+  body:not([data-aba="Boletos"]):not([data-aba="Pós-operatório"]) #tableWrap td.sticky-actions .actions { justify-content: flex-end; flex-wrap: wrap; }
+}

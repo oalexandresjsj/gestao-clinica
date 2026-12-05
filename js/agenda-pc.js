@@ -48,18 +48,17 @@
     try { itens = calcularAtencao(hoje, { ref: hoje, coberto: new Set() }).itens || []; } catch(e){}
     var tar = (typeof pendenciasHoje !== 'undefined' && pendenciasHoje.tarefas) || 0;
     var h = '<div class="agl-titulo">Lembretes</div>';
-    if (tar) h += '<button type="button" class="agl-item" onclick="abrirPagina(\'Rotina\')"><span class="agl-nome">' + tar + (tar===1?' tarefa do dia':' tarefas do dia') + '</span><span class="agl-seta">›</span></button>';
+    tar = 0;   /* aba Rotina removida do menu: não mostra mais as tarefas da Rotina */
     itens.slice(0, 15).forEach(function(t, i){
       var partes = String(t.titulo||'').split(' — '), nome = bonito(partes[0]), resto = partes.slice(1).join(' — ');
       var chave = (t.tag||'') + '|' + (t.titulo||''), abre = aberto === chave;
       h += '<div class="agl-bloco' + (abre ? ' aberto' : '') + (t.urgente ? ' urg' : '') + '"><button type="button" class="agl-item" onclick="gcAgLemb(' + i + ')"><span class="agl-nome">' + escaparHTML(nome) + '</span><span class="agl-seta">' + (abre ? '⌃' : '⌄') + '</span></button>';
       if (abre) h += '<div class="agl-det"><span class="agl-tag ' + escaparAtributo(t.tagClass||'') + '">' + escaparHTML(t.tag||'') + '</span>' +
         (resto ? '<div>' + escaparHTML(resto) + '</div>' : '') + (t.descricao ? '<div>' + escaparHTML(t.descricao) + '</div>' : '') +
-        (t.telefone ? '<div>📞 ' + escaparHTML(t.telefone) + '</div>' : '') +
-        '<button type="button" class="agl-ir" onclick="abrirPagina(\'Rotina\')">Abrir na Rotina ›</button></div>';
+        (t.telefone ? '<div>📞 ' + escaparHTML(t.telefone) + '</div>' : '') + '</div>';
       h += '</div>';
     });
-    if (itens.length > 15) h += '<button type="button" class="agl-mais" onclick="abrirPagina(\'Rotina\')">+ ' + (itens.length-15) + ' na Rotina</button>';
+    if (itens.length > 15) h += '<div class="agl-mais">+ ' + (itens.length-15) + ' lembretes</div>';
     if (!tar && !itens.length) h += '<div class="agl-vazio">Nada pendente por hoje.</div>';
     window.gcAgItens = itens;
     return h;

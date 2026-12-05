@@ -367,3 +367,21 @@
     return r;
   };
 })();
+
+/* 04/12/2026 — Celular: nos cartões das tabelas, esconde células vazias ("—") para não virar fileira de tracinhos.
+   Só marca a classe gc-vazio; o CSS (celular.css) é que esconde, e só em telas até 700px. */
+(function(){
+  function gcMarcarVazias(){
+    var w = document.getElementById('tableWrap'); if (!w) return;
+    w.querySelectorAll('tbody td').forEach(function(td){
+      td.classList.toggle('gc-vazio', !td.children.length && td.textContent.trim() === '—');
+    });
+  }
+  function gcLigar(){
+    var w = document.getElementById('tableWrap'); if (!w) return;
+    var t = null;
+    new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gcMarcarVazias, 30); }).observe(w, { childList: true, subtree: true });
+    gcMarcarVazias();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', gcLigar); else gcLigar();
+})();

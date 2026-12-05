@@ -25,7 +25,7 @@ const partes = [];
 if (pendenciasHoje.tarefas) partes.push(pendenciasHoje.tarefas + (pendenciasHoje.tarefas === 1 ? ' tarefa do dia' : ' tarefas do dia'));
 if (pendenciasHoje.extras) partes.push(pendenciasHoje.extras + (pendenciasHoje.extras === 1 ? ' nota/retorno' : ' notas/retornos'));
 if (pendenciasHoje.atencao) partes.push(pendenciasHoje.atencao + (pendenciasHoje.atencao === 1 ? ' item de atenção' : ' itens de atenção'));
-if (abaAtual === 'Agenda' && n && document.getElementById('page-module').classList.contains('active')) {
+if (false && abaAtual === 'Agenda' && n && document /* faixa desligada: aba Rotina removida do menu */.getElementById('page-module').classList.contains('active')) {
 faixa.style.display = 'flex';
 faixa.innerHTML = '<strong>' + n + (n === 1 ? ' pendência hoje' : ' pendências hoje') + '</strong><span>' + escaparHTML(partes.join(' • ')) + '</span><span class="ir">Ver na Rotina ›</span>';
 } else {
