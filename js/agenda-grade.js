@@ -305,7 +305,7 @@ const naEscala = slotsDoDiaSemana(i).has(m);
 const cls = 'ag-cel' + (iso === hoje ? ' hoje' : '') + (naEscala ? '' : ' fechado');
 const alvoCel = ' data-ag-iso="' + iso + '" data-ag-min="' + m + '"';
 if (coberturaSemana[iso].cobertos.has(m)) return;
-const longos = itens.filter(ehLongo);
+const longos = itens.filter(r => duracaoMin(r['Duração']) > 30); // ortodontia de 30 min usa o cartão normal (só a cor muda)
 if (longos.length) {
 const span = coberturaSemana[iso].inicio[m] || 1;
 const r = longos[0];
@@ -314,7 +314,7 @@ const classe = String(r['Status'] || 'Pendente').toLowerCase();
 const tip = String(r['Paciente'] || '') + (r['Procedimento'] ? ' — ' + formatarProcedimento(r['Procedimento']) : '') + ' (' + (r['Status'] || 'Pendente') + ')\n' + rotuloMinutos(minutosDe(r['Horário']) < 0 ? m : minutosDe(r['Horário'])) + ' às ' + rotuloMinutos(fimMin) + ' • ' + rotuloDuracaoAg(r) + ' (horário inteiro deste paciente)';
 h += '<td class="' + cls + '" rowspan="' + span + '"' + alvoCel + '><div class="ag-cel-in longo"><span class="ag-pac longo ' + escaparAtributo(classe) + classeProcedimento(r) + '" data-ag-id="' + escaparAtributo(r.ID) + '" title="' + escaparAtributo(tip) + '" onclick="abrirMenuStatusAgenda(event, ' + "'" + escaparAtributo(r.ID) + "'" + ')"><span>' + escaparHTML(nomeCurto(r['Paciente'])) + '</span><span class="dur">' + escaparHTML(rotuloDuracaoAg(r)) + '</span></span></div></td>';
 } else if (itens.length) {
-const cabeMais = itens.length === 1;
+const cabeMais = itens.length === 1 && !ehOrtoExclusivo(itens[0]);
 const aviso = itens.length > 1 ? ' • ' + itens.length + ' pacientes neste horário: cerca de ' + Math.floor(30 / itens.length) + ' min para cada' : (cabeMais ? ' • 30 min (ainda cabe mais 1 paciente: 15 min para cada)' : ' • 30 min de atendimento');
 const vaga = cabeMais ? '<span class="ag-vaga" title="' + faixa + ' — cabe mais 1 paciente (15 min para cada)" onclick="agendarNoHorario(' + "'" + iso + "', " + m + ')">+</span>' : '';
 h += '<td class="' + cls + '"' + alvoCel + '><div class="ag-cel-in' + (itens.length > 2 ? ' mult' : '') + '">' + itens.map(r => {
