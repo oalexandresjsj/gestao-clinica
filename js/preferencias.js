@@ -210,12 +210,13 @@
   });
 })();
 
-/* Aviso de versão nova: confere (leve, só o cabeçalho do arquivo) ao voltar para o app e a cada 3 min */
+/* Aviso de versão nova: confere (leve, só o cabeçalho do arquivo) ao voltar para o app e a cada 1 min */
 (function(){
   if (!window.fetch || location.protocol === 'file:') return;
   var mostrado = false, ultimo = 0, base = Date.parse(document.lastModified) || 0;
   function assinatura(){
-    return fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
+    // o "?_=" muda a cada consulta e obriga o GitHub Pages a responder com o arquivo atual (sem a cópia guardada de até 10 min)
+    return fetch(location.pathname + '?_=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
       .then(function(r){ var lm = r.ok && r.headers.get('last-modified'); return lm ? (Date.parse(lm) || 0) : 0; })
       .catch(function(){ return 0; });
   }
@@ -237,7 +238,7 @@
   }
   window.gcChecarVersao = checar;
   checar();
-  setInterval(checar, 180000);
+  setInterval(checar, 60000);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) checar(); });
   window.addEventListener('focus', checar);
 })();
