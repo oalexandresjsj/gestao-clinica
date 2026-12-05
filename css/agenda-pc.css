@@ -7,9 +7,10 @@
   /* tela mais cheia: sem título e sem faixa de pendências na Agenda */
   body[data-aba="Agenda"] .topbar { display: none; }
   body[data-aba="Agenda"] #faixaPendencias { display: none !important; }
-  body[data-aba="Agenda"] .main { padding-top: 12px; padding-bottom: 12px; }
+  /* agenda ocupa a tela toda ao lado da barra lateral (sem a moldura bege e sem o cartão branco) */
+  body[data-aba="Agenda"] .main { padding: 0; }
   body[data-aba="Agenda"] #page-module { margin-top: 0; }
-  body[data-aba="Agenda"] #page-module > .panel { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; padding-top: 14px; }
+  body[data-aba="Agenda"] #page-module > .panel { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; height: 100vh !important; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 12px 16px 6px; }
   body[data-aba="Agenda"] #agendaPainel { grid-row: 1; margin-bottom: 8px; }
   body[data-aba="Agenda"] #agendaGrade { grid-row: 2; max-height: none !important; height: 100% !important; min-height: 0; overflow-y: auto !important; }
   body[data-aba="Agenda"] #agendaPainel .ag-dias { display: none; }
