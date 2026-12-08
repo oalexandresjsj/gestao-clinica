@@ -124,7 +124,7 @@ if (pacs.length) { for (const p of pacs) await gcChamar('atualizarRegistro', ['P
 else await gcChamar('adicionarVariosRegistros', ['Pacientes', [{ 'Paciente': nome, 'Telefone': telefone || '', 'Situação': 'Paciente' }]]);
 const hoje = dataHojeISO();
 for (const r of gcOrcamentosDoNome(nome).filter(r => !RESULTADOS_ENCERRADOS.includes(r['Resultado']))) {
-await gcChamar('atualizarRegistro', ['Orçamentos', r.ID, { 'Resultado': 'Fechou', 'Último contato': hoje }]);
+await gcChamar('atualizarRegistro', ['Orçamentos', r.ID, { 'Resultado': 'Fechou', 'Último contato': hoje, 'Status': 'Em andamento' }]);
 }
 mostrarToast(nome + ' confirmado como paciente.');
 } catch (e) { console.error(e); mostrarToast('Não consegui confirmar como paciente. Tente de novo.'); }
@@ -202,33 +202,128 @@ document.getElementById('orcBarra').innerHTML =
 '<div class="orc-chips">' + chip('', 'Todos', lista.length) + chip('lead', 'Leads novos', nL) + chip('paciente', 'Pacientes (novo tratamento)', nP) + '</div>' +
 '<div class="orc-visoes">' + vis('lista', '☰ Lista', 'Ver em lista') + vis('grade', '▦ Grade', 'Ver em caixas, com mais detalhes') + '</div>';
 }
-/* visão em grade: uma caixa por orçamento, com os detalhes da última conversa */
+/* ----- Visão em grade: uma caixa por paciente, com todos os orçamentos dele ----- */
+/* situação de cada orçamento: em aberto, a fazer (fechou e falta fazer), feito ou não fechou.
+   "Feito" usa a coluna Status = Concluído; "a fazer" é Status = Em andamento (ver js/dados-supabase.js). */
+function gcSituacaoOrc(r) {
+if (!RESULTADOS_ENCERRADOS.includes(r['Resultado'])) return ['aberto', 'Em aberto'];
+if (r['Resultado'] === 'Fechou') return r['Status'] === 'Concluído' ? ['feito', 'Feito'] : ['afazer', 'A fazer'];
+return ['perdido', String(r['Resultado'])];
+}
+/* orçamento que comanda o follow-up da pessoa: o aberto com o contato mais próximo; sem aberto, o mais recente */
+function gcOrcPrincipal(orcs) {
+const abertos = orcs.filter(r => !RESULTADOS_ENCERRADOS.includes(r['Resultado']));
+if (abertos.length) return abertos.slice().sort((a, b) => (proximoContatoLead(a) || '9999').localeCompare(proximoContatoLead(b) || '9999'))[0];
+return orcs.slice().sort((a, b) => (converterParaISO(b['Data da avaliação']) || '').localeCompare(converterParaISO(a['Data da avaliação']) || ''))[0];
+}
+/* todas as conversas da pessoa, juntando os orçamentos dela (da mais antiga para a mais recente) */
+function gcHistoricoPessoa(nome) {
+const h = [];
+gcOrcamentosDoNome(nome).forEach(r => gcHistoricoLead(r).forEach(x => h.push(Object.assign({ trat: r['Tratamento'] || '' }, x))));
+return h.sort((a, b) => a.d.localeCompare(b.d));
+}
 function gcRenderizarGradeOrc(lista) {
 const el = document.getElementById('orcGrade');
 if (!lista.length) { el.innerHTML = '<div class="empty">Nenhum registro encontrado.</div>'; return; }
-el.innerHTML = lista.map(r => {
-const id = escaparAtributo(r.ID), tipo = gcTipoOrc(r), h = gcHistoricoLead(r), u = h[h.length - 1];
-const tel = r['Telefone'] || ((gcPacientesDoNome(r['Paciente'])[0] || {})['Telefone']) || '';
-const valor = parseNumero(r['Valor do orçamento']);
-const linha = (rot, html) => html ? '<div class="orc-card-linha"><span class="orc-card-rot">' + rot + '</span>' + html + '</div>' : '';
+const vistos = new Set(), primeiros = [];
+lista.forEach(r => { const k = gcChaveNome(r['Paciente']) || ('id:' + r.ID); if (!vistos.has(k)) { vistos.add(k); primeiros.push(r); } });
+const ordem = { aberto: 0, afazer: 1, feito: 2, perdido: 3 };
+el.innerHTML = primeiros.map(r0 => {
+const doNome = gcChaveNome(r0['Paciente']) ? gcOrcamentosDoNome(r0['Paciente']) : [];
+const orcs = doNome.length ? doNome : [r0];
+const p = gcOrcPrincipal(orcs), idP = escaparAtributo(p.ID), tipo = gcTipoOrc(p);
+const temAberto = orcs.some(r => !RESULTADOS_ENCERRADOS.includes(r['Resultado']));
+const tel = orcs.map(r => r['Telefone']).find(t => String(t || '').replace(/\D/g, '')) || ((gcPacientesDoNome(p['Paciente'])[0] || {})['Telefone']) || '';
+const queixa = p['Queixa principal'] || (orcs.find(r => r['Queixa principal']) || {})['Queixa principal'] || '';
+const objecao = p['Objeção do paciente'] || '';
+const info = (rot, txt) => txt ? '<div class="orc-card-info"><span>' + rot + '</span> ' + escaparHTML(txt) + '</div>' : '';
+const itens = orcs.slice().sort((a, b) => (ordem[gcSituacaoOrc(a)[0]] - ordem[gcSituacaoOrc(b)[0]]) || (converterParaISO(b['Data da avaliação']) || '').localeCompare(converterParaISO(a['Data da avaliação']) || '')).map(r => {
+const s = gcSituacaoOrc(r), v = parseNumero(r['Valor do orçamento']);
+return '<div class="orc-item"><div class="orc-item-txt">' + (r['Tratamento'] ? escaparHTML(r['Tratamento']) : '<span class="gc-conv-mudo">Tratamento não definido</span>') +
+(v > 0 ? ' · <b>' + escaparHTML(formatarMoeda(v)) + '</b>' : '') + '</div>' +
+'<span class="orc-sit ' + s[0] + '">' + escaparHTML(s[1]) + '</span>' +
+'<button type="button" class="orc-item-btn" title="Ações deste orçamento" aria-label="Ações deste orçamento" onclick="gcAbrirAcoesOrc(event, \'' + escaparAtributo(r.ID) + '\')">⋯</button></div>';
+}).join('');
+const h = gcHistoricoPessoa(p['Paciente']), u = h[h.length - 1];
 let conv;
-if (u) conv = '<div class="orc-card-conv-data">' + escaparHTML(formatarData(u.d)) + (u.p ? ' · próximo contato combinado: ' + escaparHTML(formatarData(u.p)) : '') + '</div><div class="orc-card-conv-txt">' + escaparHTML(u.t) + '</div>';
-else if (converterParaISO(r['Último contato'])) conv = '<div class="orc-card-conv-data">' + escaparHTML(formatarData(converterParaISO(r['Último contato']))) + '</div><div class="gc-conv-mudo">contato sem anotação</div>';
+if (u) conv = '<div class="orc-card-conv-data">' + escaparHTML(formatarData(u.d)) + (orcs.length > 1 && u.trat ? ' · ' + escaparHTML(u.trat) : '') + '</div><div class="orc-card-conv-txt">' + escaparHTML(u.t) + '</div>';
+else if (converterParaISO(p['Último contato'])) conv = '<div class="orc-card-conv-data">' + escaparHTML(formatarData(converterParaISO(p['Último contato']))) + '</div><div class="gc-conv-mudo">contato sem anotação</div>';
 else conv = '<div class="gc-conv-mudo">Nenhuma conversa registrada.</div>';
+let pilulas = '';
+if (temAberto) {
+const prox = proximoContatoLead(p), hoje = dataHojeISO();
+if (prox) pilulas += '<span class="orc-pilula' + (prox <= hoje ? ' hoje' : '') + '" title="Próximo contato">📅 ' + (prox <= hoje ? 'Contato hoje' : escaparHTML(formatarData(prox))) + '</span>';
+if (converterParaISO(p['Data da avaliação'])) pilulas += '<span class="orc-pilula" title="Contatos feitos desde a avaliação de ' + escaparAtributo(formatarData(converterParaISO(p['Data da avaliação']))) + '">' + contatosFeitosLead(p) + ' de ' + TOTAL_CONTATOS_LEAD + ' contatos</span>';
+}
 return '<div class="orc-card ' + tipo + '">' +
-'<div class="orc-card-topo"><div class="orc-card-nome">' + renderizarCelula('Paciente', r['Paciente'], r.ID) + '</div>' + gcEtiquetaTipoOrc(r) + '</div>' +
-'<div class="orc-card-tel">' + (String(tel).replace(/\D/g, '') ? '📞 ' + renderizarCelula('Telefone', tel, r.ID) : '<span class="gc-conv-mudo">sem telefone</span>') + '</div>' +
-linha('Queixa principal', r['Queixa principal'] ? escaparHTML(r['Queixa principal']) : '') +
-linha('Tratamento', [r['Tratamento'] ? escaparHTML(r['Tratamento']) : '', valor > 0 ? escaparHTML(formatarMoeda(valor)) : ''].filter(Boolean).join(' · ')) +
-linha('Objeção', r['Objeção do paciente'] ? escaparHTML(r['Objeção do paciente']) : '') +
-'<div class="orc-card-conv" title="Clique para ver todas as conversas" onclick="gcAbrirConversasLead(\'' + id + '\')"><span class="orc-card-rot">Última conversa' + (h.length > 1 ? ' <span class="gc-conv-n">+' + (h.length - 1) + ' anteriores</span>' : '') + '</span>' + conv + '</div>' +
-linha('Próximo contato', renderizarCelula('Próximo contato', r['Próximo contato'], r.ID)) +
-linha('Avaliação', converterParaISO(r['Data da avaliação']) ? escaparHTML(formatarData(converterParaISO(r['Data da avaliação']))) + ' · ' + contatosFeitosLead(r) + ' de ' + TOTAL_CONTATOS_LEAD + ' contatos' : '') +
-'<div class="orc-card-acoes actions">' + gerarBotoesRapidos(r) +
-'<button class="icon-btn" title="Preencher / Editar" onclick="abrirModal(\'' + id + '\')">✎</button>' +
-'<button class="icon-btn delete" title="Excluir registro salvo" onclick="confirmarExclusao(\'' + id + '\')">🗑</button></div>' +
+'<div class="orc-card-topo"><div class="orc-card-nome">' + renderizarCelula('Paciente', p['Paciente'], p.ID) + '</div>' + gcEtiquetaTipoOrc(p) + '</div>' +
+'<div class="orc-card-sub">' + (String(tel).replace(/\D/g, '') ? renderizarCelula('Telefone', tel, p.ID) : '<span class="gc-conv-mudo">sem telefone</span>') + '</div>' +
+(queixa || objecao ? '<div class="orc-card-contexto">' + info('Queixa:', queixa) + info('Objeção:', objecao) + '</div>' : '') +
+'<div class="orc-itens"><div class="orc-card-rot">' + (orcs.length > 1 ? orcs.length + ' orçamentos' : 'Orçamento') + '</div>' + itens + '</div>' +
+'<div class="orc-card-conv" title="Clique para ver todas as conversas" onclick="gcAbrirConversasLead(\'' + idP + '\')"><div class="orc-card-conv-topo"><span class="orc-card-rot">Última conversa</span>' +
+(h.length > 1 ? '<span class="gc-conv-n">ver todas (' + h.length + ')</span>' : '') + '</div>' + conv + '</div>' +
+'<div class="orc-card-rodape"><div class="orc-pilulas">' + pilulas + '</div>' +
+'<button type="button" class="orc-btn-acoes" onclick="gcAbrirAcoesPessoaOrc(event, \'' + idP + '\')">Ações ▾</button></div>' +
 '</div>';
 }).join('');
+}
+/* menus da caixa: usam o mesmo menu flutuante da agenda (#stMenu), que fecha ao clicar fora ou com Esc */
+function gcItemMenuOrc(ico, rot, acao, cls) {
+return '<button type="button"' + (cls ? ' class="' + cls + '"' : '') + ' onclick="fecharMenuStatus();' + acao + '"><span class="orc-menu-ico">' + ico + '</span>' + rot + '</button>';
+}
+function gcMostrarMenuOrc(ev, r, titulo, html) {
+const menu = document.createElement('div');
+menu.className = 'st-menu orc-menu';
+menu.id = 'stMenu';
+menu.dataset.id = String(r.ID);
+menu.innerHTML = '<div class="st-nome">' + escaparHTML(titulo) + '</div>' + html;
+document.body.appendChild(menu);
+const alvo = ev.currentTarget.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+let y = alvo.bottom + 4;
+if (y + mh > window.innerHeight - 8) y = Math.max(8, alvo.top - mh - 4);
+menu.style.left = Math.max(8, Math.min(alvo.right - mw, window.innerWidth - mw - 8)) + 'px';
+menu.style.top = y + 'px';
+}
+/* "⋯" de cada orçamento: fechar, marcar feito, lançar parcelas, editar, excluir */
+function gcAbrirAcoesOrc(ev, id) {
+if (ev && ev.stopPropagation) ev.stopPropagation();
+fecharMenuStatus();
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r) return;
+const idEsc = escaparAtributo(r.ID), aba = escaparAtributo(abaAtual), s = gcSituacaoOrc(r)[0];
+let html = '';
+if (s === 'aberto') html += gcItemMenuOrc('★', 'Fechou! Vira paciente', 'executarAlternancia(\'' + aba + '\', \'' + idEsc + '\', \'fecharOrcamento\')') +
+gcItemMenuOrc('✕', 'Não fechou', 'executarAlternancia(\'' + aba + '\', \'' + idEsc + '\', \'perderOrcamento\')') + '<div class="st-sep"></div>';
+if (s === 'afazer' || s === 'feito') html += gcItemMenuOrc(s === 'afazer' ? '✓' : '↺', s === 'afazer' ? 'Marcar tratamento como feito' : 'Voltar para "a fazer"', 'gcAlternarFeitoOrc(\'' + idEsc + '\')') +
+gcItemMenuOrc('$', 'Lançar entrada e parcelas em Boletos', 'gcPerguntarPagamentoOrcId(\'' + idEsc + '\')') + '<div class="st-sep"></div>';
+html += gcItemMenuOrc('✎', 'Editar orçamento', 'abrirModal(\'' + idEsc + '\')') +
+gcItemMenuOrc('🗑', 'Excluir orçamento', 'confirmarExclusao(\'' + idEsc + '\')', 'perigo');
+gcMostrarMenuOrc(ev, r, r['Tratamento'] ? String(r['Tratamento']) : String(r['Paciente'] || '').toUpperCase(), html);
+}
+/* "Ações" da caixa (a pessoa): conversa e contato valem para o follow-up único; novo orçamento para a mesma pessoa */
+function gcAbrirAcoesPessoaOrc(ev, id) {
+if (ev && ev.stopPropagation) ev.stopPropagation();
+fecharMenuStatus();
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r) return;
+const idEsc = escaparAtributo(r.ID), aba = escaparAtributo(abaAtual);
+const html = (!RESULTADOS_ENCERRADOS.includes(r['Resultado'])
+? gcItemMenuOrc('✍', 'Registrar conversa', 'gcRegistrarConversaLead(\'' + idEsc + '\')') +
+gcItemMenuOrc('☎', 'Registrar contato feito', 'executarAlternancia(\'' + aba + '\', \'' + idEsc + '\', \'contatoOrcamento\')') + '<div class="st-sep"></div>'
+: '') +
+gcItemMenuOrc('+', 'Novo orçamento para este paciente', 'gcNovoOrcPessoa(\'' + idEsc + '\')');
+gcMostrarMenuOrc(ev, r, String(r['Paciente'] || '').toUpperCase(), html);
+}
+function gcNovoOrcPessoa(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r) return;
+abrirModal(null, { 'Paciente': r['Paciente'], 'Telefone': r['Telefone'] || '', 'Data da avaliação': dataHojeISO() });
+}
+/* orçamento fechado: alterna entre "a fazer" (Status Em andamento) e "feito" (Status Concluído) */
+function gcAlternarFeitoOrc(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r || r['Resultado'] !== 'Fechou') return;
+salvarAlteracaoRapida('Orçamentos', r, { 'Status': r['Status'] === 'Concluído' ? 'Em andamento' : 'Concluído' });
 }
 
 /* ----- Conversas com o lead: guardadas no próprio Orçamento (coluna "Histórico de conversas", em JSON) ----- */
@@ -249,11 +344,13 @@ return '<span class="gc-conv" title="' + escaparAtributo(balao || 'Clique para v
 function gcAbrirConversasLead(id) {
 const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
 if (!r) return;
-const h = gcHistoricoLead(r).slice().reverse();
+/* junta as conversas de todos os orçamentos da pessoa; com mais de um orçamento, mostra de qual tratamento era */
+const varios = gcOrcamentosDoNome(r['Paciente']).length > 1;
+const h = (gcChaveNome(r['Paciente']) ? gcHistoricoPessoa(r['Paciente']) : gcHistoricoLead(r)).slice().reverse();
 const queixa = '<div class="gc-conv-queixa"><b>Queixa principal:</b> ' + (r['Queixa principal'] ? escaparHTML(r['Queixa principal']) : '<span class="gc-conv-mudo">não preenchida (use ✎ Editar)</span>') +
 (converterParaISO(r['Data da avaliação']) ? '<br><b>Primeira vez:</b> ' + escaparHTML(formatarData(converterParaISO(r['Data da avaliação']))) : '') + '</div>';
 const lista = h.length
-? '<div class="gc-conv-lista">' + h.map(x => '<div class="gc-conv-item"><div class="gc-conv-data">' + escaparHTML(formatarData(x.d)) + (x.p ? ' · próximo contato combinado: ' + escaparHTML(formatarData(x.p)) : '') + '</div><div>' + escaparHTML(x.t) + '</div></div>').join('') + '</div>'
+? '<div class="gc-conv-lista">' + h.map(x => '<div class="gc-conv-item"><div class="gc-conv-data">' + escaparHTML(formatarData(x.d)) + (varios && x.trat ? ' · ' + escaparHTML(x.trat) : '') + (x.p ? ' · próximo contato combinado: ' + escaparHTML(formatarData(x.p)) : '') + '</div><div>' + escaparHTML(x.t) + '</div></div>').join('') + '</div>'
 : '<p class="gc-conv-mudo">Nenhuma conversa registrada ainda.</p>';
 abrirDialogo('Conversas com ' + String(r['Paciente'] || '').toUpperCase(), h.length + ' conversa(s) registrada(s), da mais recente para a mais antiga.', queixa + lista, [
 { rotulo: 'Fechar' },
@@ -300,7 +397,117 @@ let feitos = contatosFeitosLead(r) + 1;
 feitos = Math.min(feitos, prox ? TOTAL_CONTATOS_LEAD - 1 : TOTAL_CONTATOS_LEAD);
 const ultimo = [converterParaISO(r['Último contato']) || '', d].sort().pop();
 gcConvTmp = null;
-salvarAlteracaoRapida('Orçamentos', r, { 'Histórico de conversas': JSON.stringify(h), 'Último contato': ultimo, 'Contatos feitos': String(feitos), 'Aguardar até': prox });
+const alt = { 'Histórico de conversas': JSON.stringify(h), 'Último contato': ultimo, 'Contatos feitos': String(feitos), 'Aguardar até': prox };
+salvarAlteracaoRapida('Orçamentos', r, alt);
+gcSincronizarFollowupPessoa(r, alt);
+}
+/* follow-up único por paciente: copia as datas do contato para os outros orçamentos em aberto da mesma pessoa
+   (o histórico de conversas fica só no orçamento onde foi registrado; a caixa junta todos) */
+function gcSincronizarFollowupPessoa(r, alt) {
+const parcial = {};
+['Último contato', 'Contatos feitos', 'Aguardar até'].forEach(c => { if (c in alt) parcial[c] = alt[c]; });
+if (!Object.keys(parcial).length) return;
+gcOrcamentosDoNome(r['Paciente'])
+.filter(o => String(o.ID) !== String(r.ID) && !RESULTADOS_ENCERRADOS.includes(o['Resultado']) && !ehRegistroVirtual(o.ID))
+.forEach(o => salvarAlteracaoRapida('Orçamentos', o, Object.assign({}, parcial)));
+}
+
+/* ----- Fechou o orçamento: como foi pago? À vista não vai para Boletos; a entrada (paga hoje) e as parcelas vão. ----- */
+let gcPagTmp = null;
+function gcSomarMesesISO(iso, k) {
+if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+const [a, m, d] = iso.split('-').map(Number);
+const ultimoDia = new Date(a, m + k, 0).getDate();
+return formatarDataLocalISO(new Date(a, m - 1 + k, Math.min(d, ultimoDia), 12));
+}
+function gcPerguntarPagamentoOrc(orc) {
+const total = parseNumero(orc && orc['Valor do orçamento']);
+gcPagTmp = { nome: String((orc && orc['Paciente']) || '').trim().toUpperCase(), trat: String((orc && orc['Tratamento']) || '').trim(), total: total > 0 ? total.toFixed(2) : '', forma: '', entrada: '', n: '', parc: '', primeira: gcSomarMesesISO(dataHojeISO(), 1), linhas: [] };
+gcAbrirDialogoPagamento();
+}
+function gcPerguntarPagamentoOrcId(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (r) gcPerguntarPagamentoOrc(r);
+}
+function gcAbrirDialogoPagamento() {
+const f = gcPagTmp;
+if (!f) return;
+const forma = (v, rot) => '<button type="button" class="gc-pag-forma' + (f.forma === v ? ' ativo' : '') + '" onclick="gcPagTmp.forma=\'' + v + '\';gcAbrirDialogoPagamento()">' + rot + '</button>';
+const campo = (rot, attrs, cls) => '<label' + (cls ? ' class="' + cls + '"' : '') + '>' + rot + '<input ' + attrs + '></label>';
+const html = '<div class="gc-conv-form gc-pag">' +
+'<div class="gc-pag-formas">' + forma('vista', 'À vista') + forma('parcelado', 'Entrada e parcelas') + '</div>' +
+(f.forma === 'vista' ? '<div class="gc-pag-aviso">Pagamento à vista não vai para a aba Boletos.</div>' : '') +
+(f.forma === 'parcelado' ? '<div class="gc-pag-grade">' +
+campo('Valor total (R$)', 'type="number" step="0.01" min="0" value="' + escaparAtributo(f.total) + '" oninput="gcPagTmp.total=this.value;gcPagRecalcular(true)"') +
+campo('Entrada paga hoje (R$)', 'type="number" step="0.01" min="0" placeholder="0,00" value="' + escaparAtributo(f.entrada) + '" oninput="gcPagTmp.entrada=this.value;gcPagRecalcular(true)"') +
+campo('Nº de parcelas', 'type="number" step="1" min="0" max="60" placeholder="0" value="' + escaparAtributo(f.n) + '" oninput="gcPagTmp.n=this.value;gcPagRecalcular(true)"') +
+campo('Valor de cada parcela (R$)', 'id="gcPagValorParc" type="number" step="0.01" min="0" value="' + escaparAtributo(f.parc) + '" oninput="gcPagTmp.parc=this.value;gcPagRecalcular(false)"') +
+campo('1ª parcela vence em', 'type="date" value="' + escaparAtributo(f.primeira) + '" oninput="gcPagTmp.primeira=this.value;gcPagRecalcular(false)"', 'gc-pag-largo') +
+'</div><div id="gcPagLista"></div>' : '') +
+'</div>';
+abrirDialogo('Fechou! Como foi pago?', f.nome + (f.trat ? ' — ' + f.trat : '') + '. A entrada entra em Boletos como paga hoje e as parcelas como pendentes. Você pode mudar o valor e o vencimento de cada parcela.', html, [
+{ rotulo: 'Lançar depois', acao: () => { gcPagTmp = null; } },
+{ rotulo: 'Salvar', primario: true, acao: () => gcSalvarPagamentoOrc() }
+]);
+const caixa = document.querySelector('#dlgFundo .dlg-caixa');
+if (caixa) caixa.classList.add('gc-pag-caixa');
+gcPagDesenharLista();
+}
+/* refaz as parcelas quando muda o total, a entrada, o número, o valor ou a 1ª data (perde ajustes feitos linha a linha) */
+function gcPagRecalcular(autoValor) {
+const f = gcPagTmp;
+if (!f) return;
+const n = Math.max(0, Math.min(60, parseInt(f.n, 10) || 0));
+const resto = (parseNumero(f.total) || 0) - (parseNumero(f.entrada) || 0);
+if (autoValor) {
+f.parc = n > 0 && resto > 0 ? (Math.floor(resto / n * 100) / 100).toFixed(2) : '';
+const el = document.getElementById('gcPagValorParc');
+if (el) el.value = f.parc;
+}
+f.linhas = [];
+for (let i = 0; i < n; i++) f.linhas.push({ v: f.parc, d: gcSomarMesesISO(f.primeira, i) });
+/* valor calculado: a última parcela leva os centavos que sobram da divisão */
+if (autoValor && n > 0 && resto > 0) f.linhas[n - 1].v = (resto - parseNumero(f.parc) * (n - 1)).toFixed(2);
+gcPagDesenharLista();
+}
+function gcPagDesenharLista() {
+const f = gcPagTmp, el = document.getElementById('gcPagLista');
+if (!f || !el) return;
+el.innerHTML = (f.linhas.length ? '<div class="gc-pag-linhas">' + f.linhas.map((l, i) =>
+'<div class="gc-pag-linha"><span>' + (i + 1) + 'ª de ' + f.linhas.length + '</span>' +
+'<input type="number" step="0.01" min="0" aria-label="Valor da parcela" value="' + escaparAtributo(l.v) + '" oninput="gcPagTmp.linhas[' + i + '].v=this.value;gcPagResumo()">' +
+'<input type="date" aria-label="Vencimento" value="' + escaparAtributo(l.d) + '" oninput="gcPagTmp.linhas[' + i + '].d=this.value"></div>').join('') + '</div>' : '') +
+'<div id="gcPagResumo" class="gc-pag-resumo"></div>';
+gcPagResumo();
+}
+function gcPagResumo() {
+const f = gcPagTmp, el = document.getElementById('gcPagResumo');
+if (!f || !el) return;
+const ent = parseNumero(f.entrada) || 0, parc = f.linhas.reduce((s, l) => s + (parseNumero(l.v) || 0), 0), soma = ent + parc, total = parseNumero(f.total) || 0;
+const dif = total > 0 && Math.abs(soma - total) >= 0.01;
+el.className = 'gc-pag-resumo' + (dif ? ' alerta' : '');
+el.innerHTML = 'Entrada ' + escaparHTML(formatarMoeda(ent)) + ' + ' + f.linhas.length + ' parcela(s) ' + escaparHTML(formatarMoeda(parc)) + ' = <b>' + escaparHTML(formatarMoeda(soma)) + '</b>' +
+(dif ? '<br>Atenção: diferente do valor total (' + escaparHTML(formatarMoeda(total)) + ').' : '');
+}
+function gcSalvarPagamentoOrc() {
+const f = gcPagTmp;
+if (!f) return;
+if (!f.forma) { mostrarToast('Escolha como foi pago.'); gcAbrirDialogoPagamento(); return; }
+if (f.forma === 'vista') { gcPagTmp = null; mostrarToast('Pagamento à vista: nada foi lançado em Boletos.'); return; }
+const hoje = dataHojeISO(), ent = parseNumero(f.entrada) || 0, ref = f.trat || 'Tratamento', n = f.linhas.length;
+const lista = [];
+if (ent > 0) lista.push({ 'Paciente': f.nome, 'Valor': ent.toFixed(2), 'Vencimento': hoje, 'Status': 'Pago', 'Data do pagamento': hoje, 'Observações': ref + ' — entrada' });
+for (let i = 0; i < n; i++) {
+const v = parseNumero(f.linhas[i].v), d = converterParaISO(f.linhas[i].d);
+if (!(v > 0) || !d) { mostrarToast('Confira o valor e o vencimento da ' + (i + 1) + 'ª parcela.'); gcAbrirDialogoPagamento(); return; }
+lista.push({ 'Paciente': f.nome, 'Valor': v.toFixed(2), 'Vencimento': d, 'Status': 'Pendente', 'Observações': ref + ' — parcela ' + (i + 1) + ' de ' + n });
+}
+if (!lista.length) { mostrarToast('Informe a entrada ou as parcelas.'); gcAbrirDialogoPagamento(); return; }
+mostrarToast('Lançando em Boletos...');
+chamarServidor('adicionarVariosRegistros', ['Boletos', lista], () => {
+gcPagTmp = null;
+carregarDados(() => mostrarToast(lista.length + (lista.length === 1 ? ' boleto lançado' : ' boletos lançados') + ' em Boletos.'));
+}, (e) => { console.error(e); mostrarToast('Não consegui lançar em Boletos. Tente de novo.'); gcAbrirDialogoPagamento(); });
 }
 
 let agendaSincronizadaNaSessao = false;

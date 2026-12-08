@@ -287,6 +287,8 @@ const editando = registroEditando;
 const abaSalva = abaAtual;
 const selTipoOrc = document.getElementById('orcTipoNovo');
 const tipoOrc = (!editando && abaSalva === 'Orçamentos' && selTipoOrc) ? selTipoOrc.value : '';
+/* orçamento que já estava fechado: editar não pergunta o pagamento de novo */
+const jaFechado = !!editando && abaSalva === 'Orçamentos' && ((dados['Orçamentos'] || []).find(x => String(x.ID) === String(editando)) || {})['Resultado'] === 'Fechou';
 const concluir = (resposta) => {
 const pendAg = (!editando && abaSalva === 'Pacientes' && agPendente && String(dadosFormulario['Paciente'] || '').trim().toUpperCase() === agPendente.paciente) ? agPendente : null;
 botao.disabled = false;
@@ -298,7 +300,7 @@ return;
 }
 const terminar = () => carregarDados(() => {
 mostrarToast(resposta?.mensagem || (editando ? 'Registro atualizado.' : 'Registro cadastrado.'));
-verificarProximoPassoOrcamento(abaSalva, dadosFormulario);
+if (!jaFechado) verificarProximoPassoOrcamento(abaSalva, dadosFormulario);
 });
 if (!editando && abaSalva === 'Agenda' && dadosFormulario['Paciente']) {
 const r = classificarPacienteAgenda(dadosFormulario['Paciente'], dadosFormulario['Telefone'], dados['Pacientes'] || []);
@@ -335,15 +337,8 @@ chamarServidor('adicionarRegistro', [abaAtual, dadosFormulario], concluir, falha
 }
 function verificarProximoPassoOrcamento(abaOrigem, dadosOrcamento) {
 if (abaOrigem !== 'Orçamentos' || dadosOrcamento['Resultado'] !== 'Fechou') return;
-if (confirm(`${dadosOrcamento['Paciente']} fechou e agora é paciente (já está na aba Pacientes)! Deseja lançar agora na aba Boletos?`)) {
-abrirPagina('Boletos');
-abrirModal(null, {
-'Paciente': dadosOrcamento['Paciente'],
-'Valor': dadosOrcamento['Valor do orçamento'],
-'Status': 'Pendente',
-'Observações': 'Referente a: ' + (dadosOrcamento['Tratamento'] || 'tratamento fechado')
-});
-}
+/* pergunta como foi pago; entrada e parcelas vão para Boletos (js/leads-avaliacao.js) */
+gcPerguntarPagamentoOrc(dadosOrcamento);
 }
 function virarLead(id) {
 const p = (dados['Pacientes'] || []).find(x => String(x.ID) === String(id));

@@ -135,7 +135,9 @@
       if (!reg['Resultado']) reg['Resultado'] = 'Em aberto';
       const encerrado = ['Fechou', 'Não fechou', 'Sem interesse'].includes(reg['Resultado']);
       if (encerrado) {
-        reg['Status'] = 'Concluído'; reg['Próximo contato'] = '';
+        // orçamento fechado: Status "Em andamento" = tratamento a fazer; "Concluído" = feito. Os demais encerrados ficam Concluído.
+        if (!(reg['Resultado'] === 'Fechou' && reg['Status'] === 'Em andamento')) reg['Status'] = 'Concluído';
+        reg['Próximo contato'] = '';
       } else {
         if (!reg['Status'] || reg['Status'] === 'Concluído') reg['Status'] = 'Em andamento';
         const INTERVALOS = [1, 3, 5, 10, 15, 30, 45, 60];

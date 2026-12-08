@@ -291,6 +291,10 @@ const prox = proximoContatoLead(r);
 if (prox && prox <= ref) devidos.push(r);
 });
 devidos.sort((a, b) => proximoContatoLead(a).localeCompare(proximoContatoLead(b)));
+/* paciente com mais de um orçamento em aberto: um contato só (o mais próximo) */
+const vistos = new Set();
+const unicos = devidos.filter(r => { const k = gcChaveNome(r['Paciente']) || ('id:' + r.ID); if (vistos.has(k)) return false; vistos.add(k); return true; });
+devidos.length = 0; devidos.push(...unicos);
 const LIMITE = 10;
 const linhas = devidos.slice(0, LIMITE).map(r => tarefaOrcamento(r, {
 tag: 'Hoje', tagClass: 'lembrete', urgente: false,

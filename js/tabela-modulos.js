@@ -416,7 +416,7 @@ alteracoes = { 'Último contato': hoje, 'Contatos feitos': feitos, 'Aguardar at�
 }
 if (tipo === 'fecharOrcamento') {
 if (!confirm(`${registro['Paciente']} fechou o tratamento? Ele deixa de ser lead e passa a ser paciente.`)) return;
-alteracoes = { 'Resultado': 'Fechou', 'Último contato': hoje };
+alteracoes = { 'Resultado': 'Fechou', 'Último contato': hoje, 'Status': 'Em andamento' }; /* Em andamento = tratamento a fazer */
 }
 if (tipo === 'perderOrcamento') {
 if (!confirm(`Marcar o lead ${registro['Paciente']} como NÃO FECHOU? Os contatos param.`)) return;
@@ -435,6 +435,8 @@ alteracoes = pendente
 ? { 'Status': 'Já falei', 'Data do contato': hoje }
 : { 'Status': 'Pendente', 'Data do contato': '' };
 }
+/* follow-up é um só por paciente: o contato vale para os outros orçamentos em aberto dele */
+if (tipo === 'contatoOrcamento') gcSincronizarFollowupPessoa(registro, alteracoes);
 const registroLocal = (dados[aba] || []).find(r => String(r.ID) === String(id));
 const precisaRecarregar = ehRegistroVirtual(id) || !!proximaTarefa || tipo === 'fecharOrcamento' || !registroLocal;
 if (!precisaRecarregar) {
