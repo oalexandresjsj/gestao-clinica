@@ -135,6 +135,8 @@ document.getElementById('agendaGrade').style.display = 'none';
 document.getElementById('bolPop').classList.remove('aberto');
 renderizarRelatorioBoletos(false);
 wrap.style.display = 'none';
+document.getElementById('orcBarra').style.display = 'none';
+document.getElementById('orcGrade').style.display = 'none';
 painelNotas.style.display = 'block';
 renderizarNotas();
 return;
@@ -191,8 +193,19 @@ if (pA !== pB) return pA - pB;
 return String(a['Paciente'] || '').localeCompare(String(b['Paciente'] || ''), 'pt-BR');
 });
 }
-const esconderTabela = abaAtual === 'Boletos' && !busca && !filtroStatus;
-renderizarRelatorioBoletos(esconderTabela);
+/* Orçamento em aberto: filtro Lead / Paciente e visão em lista ou grade */
+const orcBarra = document.getElementById('orcBarra'), orcGrade = document.getElementById('orcGrade');
+let orcEmGrade = false;
+if (abaAtual === 'Orçamentos') {
+gcRenderizarBarraOrc(filtrados);
+orcBarra.style.display = '';
+if (gcFiltroTipoOrc) { const f = filtrados.filter(r => gcTipoOrc(r) === gcFiltroTipoOrc); filtrados.length = 0; filtrados.push(...f); }
+orcEmGrade = gcVisaoOrc === 'grade';
+} else orcBarra.style.display = 'none';
+orcGrade.style.display = orcEmGrade ? '' : 'none';
+const relatorioBoletos = abaAtual === 'Boletos' && !busca && !filtroStatus;
+const esconderTabela = relatorioBoletos || orcEmGrade;
+renderizarRelatorioBoletos(relatorioBoletos);
 const mostrarGrade = abaAtual === 'Agenda' && !busca && !filtroStatus;
 wrap.style.display = (esconderTabela || mostrarGrade) ? 'none' : '';
 const gradeEl = document.getElementById('agendaGrade');
@@ -200,6 +213,7 @@ gradeEl.style.display = mostrarGrade ? 'block' : 'none';
 if (mostrarGrade) renderizarAgendaGrade();
 const ordAtual = ordenacaoPorAba[abaAtual];
 const listaOrdenada = aplicarOrdenacao(filtrados);
+if (orcEmGrade) gcRenderizarGradeOrc(listaOrdenada);
 document.getElementById('tableHead').innerHTML = `
 <tr>
 ${colunas.map(c => {
@@ -227,7 +241,7 @@ ${virtual ? '' : `<button class="icon-btn delete" title="Excluir registro salvo"
 `;
 }).join('')
 : `<tr><td colspan="${colunas.length + 1}" class="empty">Nenhum registro encontrado.</td></tr>`;
-document.getElementById('recordCount').textContent = mostrarGrade ? '' : esconderTabela
+document.getElementById('recordCount').textContent = mostrarGrade ? '' : relatorioBoletos
 ? 'Clique em um mês ou paciente para ver os detalhes. Para o relatório completo, use Exportar PDF.'
 : `${filtrados.length} registro(s) exibido(s)`;
 }
@@ -286,9 +300,6 @@ botoes += `<button class="icon-btn quick" title="Registrar conversa (o que foi f
 botoes += `<button class="icon-btn quick" title="Registrar contato feito e agendar o próximo" onclick="executarAlternancia('${aba}', '${id}', 'contatoOrcamento')">☎</button>`;
 botoes += `<button class="icon-btn quick" title="Fechou! Vira paciente" onclick="executarAlternancia('${aba}', '${id}', 'fecharOrcamento')">★</button>`;
 botoes += `<button class="icon-btn delete" title="Marcar como Não fechou" onclick="executarAlternancia('${aba}', '${id}', 'perderOrcamento')">✕</button>`;
-}
-if (abaAtual === 'Orçamentos' && !RESULTADOS_ENCERRADOS.includes(r['Resultado'])) {
-botoes += `<button class="icon-btn quick" title="Copiar mensagem de follow-up" onclick="copiarMensagem('orc:${id}', 'Orçamentos', '${id}')">${ICONE_MSG}</button>`;
 }
 if (abaAtual === 'Indicações') {
 const pendente = !r['Status'] || igual(r['Status'], 'Pendente');
@@ -496,7 +507,8 @@ return reg0 ? gcCelulaUltimaConversa(reg0) : '—';
 if ((campo === 'Paciente' || campo === 'Indicado') && String(valor || '').trim() && typeof gcLinkPac === 'function') {
 const seloLead = abaAtual === 'Pacientes' && campo === 'Paciente' && gcSituacaoPessoa(valor) === 'lead'
 ? ' <span class="alert-tag gc-lead" title="Ainda não fechou tratamento: está em Orçamento em aberto">lead</span>' : '';
-return gcLinkPac(valor, escaparHTML(String(valor).toUpperCase())) + seloLead;
+const regOrc = abaAtual === 'Orçamentos' && campo === 'Paciente' && gcVisaoOrc === 'lista' ? (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id)) : null;
+return gcLinkPac(valor, escaparHTML(String(valor).toUpperCase())) + seloLead + (regOrc ? ' ' + gcEtiquetaTipoOrc(regOrc) : '');
 }
 if (campo === 'Telefone' && String(valor || '').replace(/\D/g, '')) {
 return '<span style="cursor:pointer" title="Clique para copiar o contato" onclick="copiarContatoTexto(\'' + escaparAtributo(String(valor)) + '\')">' + escaparHTML(String(valor)) + '</span>';

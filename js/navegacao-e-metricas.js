@@ -176,10 +176,10 @@ const fechados = lista.filter(r => r['Resultado'] === 'Fechou');
 const encerrados = lista.filter(r => RESULTADOS_ENCERRADOS.includes(r['Resultado']));
 const taxa = encerrados.length ? Math.round((fechados.length / encerrados.length) * 100) : 0;
 document.getElementById('orcQtdAberto').textContent =
-`${abertos.length} ${abertos.length === 1 ? 'lead' : 'leads'}`;
+(n => `${n} ${n === 1 ? 'lead' : 'leads'} · ${abertos.length - n} ${abertos.length - n === 1 ? 'paciente' : 'pacientes'}`)(abertos.filter(r => gcTipoOrc(r) === 'lead').length);
 document.getElementById('orcValorAberto').textContent = formatarMoeda(somarValores(abertos, 'Valor do orçamento'));
 document.getElementById('orcQtdFechado').textContent =
-`${fechados.length} ${fechados.length === 1 ? 'lead virou paciente' : 'leads viraram pacientes'}`;
+`${fechados.length} ${fechados.length === 1 ? 'orçamento fechado' : 'orçamentos fechados'}`;
 document.getElementById('orcValorFechado').textContent = formatarMoeda(somarValores(fechados, 'Valor do orçamento'));
 document.getElementById('orcConversao').textContent = `${taxa}%`;
 barraOrc.classList.add('show');

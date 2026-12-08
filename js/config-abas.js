@@ -126,7 +126,7 @@ dashboard: 'Tudo o que precisa ser feito hoje: ligações, cobranças, notas e r
 'Agenda': 'Atendimentos agendados: confirmação com os pacientes (importe o PDF do sistema de agenda)',
 'Pós-operatório': 'Acompanhamento dos pacientes após procedimentos',
 'Laboratório': 'Controle de materiais enviados e recebidos',
-'Orçamentos': 'Leads: quem fez avaliação e ainda não fechou. Registre cada conversa (✍) e, se a pessoa pedir, a data para falar de novo',
+'Orçamentos': 'Leads novos e pacientes com novo tratamento que ainda não fecharam. Registre cada conversa (✍) e, se a pessoa pedir, a data para falar de novo',
 'Indicações': 'Base de pacientes cadastrados para indicações e comissão de 1%',
 'Rotina': 'Tarefas avulsas e recorrentes da clínica',
 'Notas': 'Recados rápidos: fale no microfone ou digite — o que tem data aparece na Rotina (Hoje) no dia'

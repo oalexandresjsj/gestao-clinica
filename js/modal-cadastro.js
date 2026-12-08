@@ -38,7 +38,20 @@ document.getElementById('formFields').innerHTML = campos.map(c => criarCampo(c, 
 if (abaAtual === 'Indicações') {
 recalcularComissaoIndicacao();
 }
+if (abaAtual === 'Orçamentos' && !registroEditando) prepararTipoNovoOrcamento(registro['Paciente']);
 document.getElementById('modalOverlay').classList.add('show');
+}
+/* novo orçamento: escolher se é lead novo ou paciente que já existe (novo tratamento) */
+function prepararTipoNovoOrcamento(nome) {
+const sel = gcSituacaoPessoa(nome) === 'paciente' ? 'paciente' : 'lead';
+document.getElementById('formFields').insertAdjacentHTML('afterbegin',
+'<div class="field"><label>Quem é</label><select id="orcTipoNovo">' +
+'<option value="lead"' + (sel === 'lead' ? ' selected' : '') + '>Lead novo (ainda não é paciente)</option>' +
+'<option value="paciente"' + (sel === 'paciente' ? ' selected' : '') + '>Já é paciente (novo tratamento)</option></select></div>');
+const campoNome = document.getElementById('recordForm').elements.namedItem('Paciente');
+if (campoNome && campoNome.addEventListener) campoNome.addEventListener('change', () => {
+if (gcSituacaoPessoa(campoNome.value) === 'paciente') document.getElementById('orcTipoNovo').value = 'paciente';
+});
 }
 function recalcularComissaoIndicacao() {
 if (abaAtual !== 'Indicações') return;
@@ -272,6 +285,8 @@ botao.disabled = true;
 botao.textContent = 'Salvando...';
 const editando = registroEditando;
 const abaSalva = abaAtual;
+const selTipoOrc = document.getElementById('orcTipoNovo');
+const tipoOrc = (!editando && abaSalva === 'Orçamentos' && selTipoOrc) ? selTipoOrc.value : '';
 const concluir = (resposta) => {
 const pendAg = (!editando && abaSalva === 'Pacientes' && agPendente && String(dadosFormulario['Paciente'] || '').trim().toUpperCase() === agPendente.paciente) ? agPendente : null;
 botao.disabled = false;
@@ -291,6 +306,10 @@ if (r.tipo === 'novo') {
 gcCadastrarPessoaDaAgenda(dadosFormulario, terminar);
 return;
 }
+}
+if (tipoOrc && dadosFormulario['Paciente']) {
+gcDefinirTipoPessoa(dadosFormulario['Paciente'], tipoOrc, dadosFormulario['Telefone']).then(terminar, e => { console.error(e); terminar(); });
+return;
 }
 terminar();
 };

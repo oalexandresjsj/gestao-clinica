@@ -138,8 +138,9 @@ function htmlTarefa(t) {
 const idEsc = escaparAtributo(t.id);
 const abaEsc = escaparAtributo(t.aba);
 let botaoMsg = '';
-if ((t.aba === 'Boletos' || t.aba === 'Agenda' || t.aba === 'Orçamentos') && t.msg) {
-const chave = (t.aba === 'Agenda' ? 'age:' : (t.aba === 'Orçamentos' ? 'orc:' : 'bol:')) + t.id;
+/* orçamentos: o contato é por ligação ou áudio, sem mensagem pronta */
+if ((t.aba === 'Boletos' || t.aba === 'Agenda') && t.msg) {
+const chave = (t.aba === 'Agenda' ? 'age:' : 'bol:') + t.id;
 mensagensCopiaveis[chave] = t.msg;
 botaoMsg = `<button class="icon-btn quick" title="Copiar mensagem" onclick="copiarMensagem('${escaparAtributo(chave)}', '${abaEsc}', '${idEsc}')">${ICONE_MSG}</button>`;
 }
