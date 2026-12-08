@@ -120,6 +120,7 @@ menu.dataset.id = String(id);
 menu.innerHTML = '<div class="st-nome" title="Abrir cadastro do paciente" onclick="abrirPerfilPacienteDaAgenda(\'' + idEsc + '\')">' + escaparHTML(String(r['Paciente'] || '')) + (r['Horário'] ? ' • ' + escaparHTML(horaAmigavel(r['Horário'])) : '') + '</div>' +
 (tel ? '<button type="button" class="st-tel" title="Copiar o contato" onclick="copiarContatoAgenda(\'' + idEsc + '\')"><span>' + escaparHTML(tel) + '</span><span class="cp">⧉</span></button>'
 : '<div class="st-tel sem">Sem telefone cadastrado</div>') +
+(typeof gcHtmlSituacaoAgenda === 'function' ? gcHtmlSituacaoAgenda(r, idEsc) : '') +
 STATUS_RAPIDOS_AGENDA.concat(['Pendente']).map(st =>
 '<button type="button" class="' + (igual(atual, st) ? 'ativo' : '') + '" onclick="definirStatusAgenda(\'' + idEsc + '\', \'' + st + '\')"><span class="pt ' + st.toLowerCase() + '"></span>' + st + '</button>'
 ).join('') +

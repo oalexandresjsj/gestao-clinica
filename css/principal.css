@@ -499,6 +499,29 @@ html[data-tema="escuro"] .reag-aviso.info { background: rgba(77,96,128,.28); col
 .st-menu .st-tel.sem { display: block; font-weight: 400; font-size: 12px; color: var(--muted); background: transparent; padding: 2px 8px 6px; }
 .st-menu .st-tel .cp { color: var(--blue); }
 .st-menu .st-sep { border-top: 1px solid var(--border); margin: 6px 0 2px; }
+/* Lead ou paciente? (menu da agenda) */
+.st-menu .st-situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 2px 6px; }
+.st-menu .st-sit-rot { width: 100%; font-size: 12px; color: var(--muted); padding: 0 6px; }
+.st-menu button.st-sit-btn { flex: 1; width: auto; justify-content: center; border: 1px solid var(--border); font-weight: 600; }
+.st-menu button.st-sit-btn.ativo { background: #FDEBDD; color: #C65A12; border-color: #F3C49C; }
+.st-menu .st-selo-pac { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--green-light); color: var(--green); margin: 0 4px; }
+html[data-tema="escuro"] .st-menu button.st-sit-btn.ativo { background: #3C2A1B; color: #F5B27A; border-color: #6B4526; }
+/* Leads (Orçamento em aberto): conversas e marca "lead" */
+.alert-tag.gc-lead { background: #FDEBDD; color: #C65A12; margin-left: 6px; }
+html[data-tema="escuro"] .alert-tag.gc-lead { background: #3C2A1B; color: #F5B27A; }
+.gc-conv { cursor: pointer; display: inline-block; max-width: 340px; line-height: 1.35; }
+.gc-conv:hover { text-decoration: underline; }
+.gc-conv-mudo { color: var(--muted); font-style: italic; }
+.gc-conv-n { font-size: 11px; font-weight: 700; color: var(--blue); }
+.gc-combinado { font-size: 11px; color: var(--blue); font-weight: 600; }
+.gc-conv-queixa { text-align: left; font-size: 13px; line-height: 1.5; padding: 8px 10px; margin: 8px 0; border-radius: 8px; background: var(--blue-light); }
+.gc-conv-lista { max-height: 45vh; overflow: auto; margin: 8px 0; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
+.gc-conv-item { padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.gc-conv-item:last-child { border-bottom: 0; }
+.gc-conv-data { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.gc-conv-form { display: grid; gap: 10px; margin: 10px 0; text-align: left; }
+.gc-conv-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.gc-conv-form input, .gc-conv-form select, .gc-conv-form textarea { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; width: 100%; box-sizing: border-box; }
 .st-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .st-chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11px; cursor: pointer; color: var(--muted); }
 .st-chip:hover { border-color: var(--blue); color: var(--blue); }

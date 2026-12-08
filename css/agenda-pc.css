@@ -94,7 +94,7 @@
 #stFundo { position: fixed; inset: 0; z-index: 1190; background: rgba(27,35,48,.28); pointer-events: none; }
 .st-menu.st-janela { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(460px, 92vw); max-height: 88vh; overflow-y: auto; padding: 22px 24px 20px; border-radius: 16px; box-shadow: 0 24px 70px rgba(27,35,48,.35); display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; z-index: 1200; }
 .st-menu.st-janela > * { min-width: 0; }
-.st-menu.st-janela .st-nome, .st-menu.st-janela .st-info, .st-menu.st-janela .st-tel, .st-menu.st-janela .st-sep, .st-menu.st-janela .st-acoes { grid-column: 1 / -1; }
+.st-menu.st-janela .st-nome, .st-menu.st-janela .st-info, .st-menu.st-janela .st-tel, .st-menu.st-janela .st-sep, .st-menu.st-janela .st-acoes, .st-menu.st-janela .st-situacao { grid-column: 1 / -1; }
 .st-menu.st-janela .st-nome { font-size: 17px; line-height: 1.3; max-width: none; white-space: normal; padding: 0 28px 12px 0; margin: 0; }
 .st-menu.st-janela .st-info { font-size: 14px; line-height: 1.55; color: #3B4352; max-width: none; padding: 0 0 12px; margin: 0; }
 .st-menu.st-janela .st-info div { margin-bottom: 6px; }

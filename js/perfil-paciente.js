@@ -110,7 +110,9 @@
     D['Orçamentos'].forEach(function(r){
       var v = moeda(r['Valor do orçamento']);
       add('Orçamentos', r['Data da avaliação'], { t: 'Avaliação / orçamento' + (r['Tratamento'] ? ': ' + r['Tratamento'] : ''), s: [v, r['Objeção do paciente'] ? 'Objeção: ' + r['Objeção do paciente'] : ''].filter(Boolean).join(' · '), st: r['Resultado'] || 'Em aberto', id: r.ID });
-      if (iso(r['Último contato'])) add('Orçamentos', r['Último contato'], { t: 'Último contato de follow-up', s: r['Etapa do follow-up'] || '', id: r.ID });
+      var conv = (typeof gcHistoricoLead === 'function') ? gcHistoricoLead(r) : [], diasConv = {};
+      conv.forEach(function(x){ diasConv[x.d] = 1; add('Orçamentos', x.d, { t: 'Conversa com o lead', s: x.t + (x.p ? ' · Próximo contato combinado: ' + fd(x.p) : ''), id: r.ID }); });
+      if (iso(r['Último contato']) && !diasConv[iso(r['Último contato'])]) add('Orçamentos', r['Último contato'], { t: 'Último contato de follow-up', s: r['Etapa do follow-up'] || '', id: r.ID });
       if (leadAberto(r)) { var p = proxLead(r); if (p) add('Orçamentos', p, { t: 'Próximo contato com o lead', s: (function(){ try { return textoEtapaLead(r); } catch (e) { return ''; } })(), st: 'Em aberto', id: r.ID, prox: true }); }
     });
     D['Indicações'].forEach(function(r){
@@ -313,14 +315,17 @@
     var leadAb = D['Orçamentos'].some(leadAberto);
     var primeira = ev.filter(function(e){ return !e.fut; }).map(function(e){ return e.d; }).sort()[0];
 
-    var selos = (D.cad ? '<span class="gp2-selo verde">Paciente cadastrado</span>' : '<span class="gp2-selo cinza">Fora do cadastro de Pacientes</span>') +
+    var sit = (typeof gcSituacaoPessoa === 'function') ? gcSituacaoPessoa(nome) : '';
+    var selos = (sit === 'lead' ? '<span class="gp2-selo laranja">Lead: ainda não fechou</span>' :
+      (D.cad ? '<span class="gp2-selo verde">Paciente cadastrado</span>' : '<span class="gp2-selo cinza">Fora do cadastro de Pacientes</span>')) +
       (leadAb ? '<span class="gp2-selo laranja">Orçamento em aberto</span>' : '') +
       (D['Orçamentos'].some(function(r){ return r['Resultado'] === 'Fechou'; }) ? '<span class="gp2-selo">Fechou tratamento</span>' : '') +
       (D['Pós-operatório'].length ? '<span class="gp2-selo">Pós-operatório</span>' : '');
     var meta = (tel ? '<span class="gp2-tel" title="Clique para copiar o contato" onclick="copiarContatoTexto(\'' + A(tel) + '\')">📞 <b>' + H(tel) + '</b></span>' : '<span>Sem telefone</span>') +
       (nasc ? '<span>🎂 <b>' + H(fd(nasc)) + '</b>' + (id !== '' ? ' · ' + id + ' anos' : '') + '</span>' : '') +
       (primeira ? '<span>Primeiro registro: <b>' + H(fd(primeira)) + '</b></span>' : '');
-    var botoes = (D.cad ? '<button type="button" class="gp2-btn" onclick="gcPerfilAbrirRegistro(\'Pacientes\', \'' + A(D.cad.ID) + '\')">✎ Editar cadastro</button>' : '<button type="button" class="gp2-btn" onclick="gcPerfilCadastrar()">＋ Cadastrar</button>') +
+    var botoes = (sit === 'lead' ? '<button type="button" class="gp2-btn" title="Fechou tratamento: confirmar como paciente" onclick="gcConfirmarPaciente(\'' + A(nome) + '\', \'' + A(tel || '') + '\')">✓ Virou paciente</button>' : '') +
+      (D.cad ? '<button type="button" class="gp2-btn" onclick="gcPerfilAbrirRegistro(\'Pacientes\', \'' + A(D.cad.ID) + '\')">✎ Editar cadastro</button>' : '<button type="button" class="gp2-btn" onclick="gcPerfilCadastrar()">＋ Cadastrar</button>') +
       '<button type="button" class="gp2-btn pri" onclick="gcPerfilAgendar()">▦ Agendar</button>' +
       '<button type="button" class="gp2-x" title="Fechar (Esc)" aria-label="Fechar" onclick="gcFecharPerfilPaciente()">×</button>';
 

@@ -23,8 +23,8 @@ const ABAS = {
 'Status', 'Observações'
 ],
 'Orçamentos': [
-'ID', 'Paciente', 'Telefone', 'Data da avaliação', 'Contatos feitos',
-'Próximo contato', 'Valor do orçamento', 'Tratamento', 'Status',
+'ID', 'Paciente', 'Telefone', 'Data da avaliação', 'Queixa principal', 'Contatos feitos',
+'Próximo contato', 'Aguardar até', 'Valor do orçamento', 'Tratamento', 'Status',
 'Objeção do paciente', 'Último contato', 'Resultado', 'Observações'
 ],
 'Indicações': [
@@ -45,7 +45,7 @@ const CAMPOS_DATA = new Set([
 'Próxima cobrança', 'Data do pagamento',
 'Data da cirurgia', 'Data do 1º contato', 'Data do 2º contato',
 'Data de envio', 'Previsão de entrega', 'Data de recebimento',
-'Data da avaliação', 'Próximo contato',
+'Data da avaliação', 'Próximo contato', 'Aguardar até',
 'Data do contato',
 'Data de execução', 'Prazo',
 'Data do atendimento'
@@ -54,7 +54,7 @@ const CAMPOS_AUTO = new Set(['ID', 'Data do 1º contato', 'Data do 2º contato',
 const CAMPOS_OBRIGATORIOS = new Set(['Paciente', 'Data da cirurgia', 'Tarefa']);
 const CAMPOS_PACIENTE = new Set(['Paciente']);
 const COLUNAS_LISTA = {
-'Orçamentos': ['Paciente', 'Telefone', 'Próximo contato'],
+'Orçamentos': ['Paciente', 'Queixa principal', 'Última conversa', 'Próximo contato'],
 'Agenda': ['Data do atendimento', 'Horário', 'Paciente', 'Procedimento', 'Status']
 };
 const CAMPOS_MAIUSCULO = new Set([
@@ -126,7 +126,7 @@ dashboard: 'Tudo o que precisa ser feito hoje: ligações, cobranças, notas e r
 'Agenda': 'Atendimentos agendados: confirmação com os pacientes (importe o PDF do sistema de agenda)',
 'Pós-operatório': 'Acompanhamento dos pacientes após procedimentos',
 'Laboratório': 'Controle de materiais enviados e recebidos',
-'Orçamentos': 'Quem fez avaliação/orçamento e ainda não fechou — ao fechar, vira paciente',
+'Orçamentos': 'Leads: quem fez avaliação e ainda não fechou. Registre cada conversa (✍) e, se a pessoa pedir, a data para falar de novo',
 'Indicações': 'Base de pacientes cadastrados para indicações e comissão de 1%',
 'Rotina': 'Tarefas avulsas e recorrentes da clínica',
 'Notas': 'Recados rápidos: fale no microfone ou digite — o que tem data aparece na Rotina (Hoje) no dia'

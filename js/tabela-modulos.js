@@ -57,7 +57,7 @@ document.getElementById('summaryList').innerHTML = [
 ['Boletos a vencer no mês', formatarMoeda(mBoletos.somaVencerMes)],
 ['Comissão indicações (1%)', formatarMoeda(mInd.comissaoFechada)],
 ['Indicações pendentes contato', mInd.pendentes],
-['Pacientes cadastrados', pacientes.length],
+['Pacientes cadastrados (sem leads)', pacientes.filter(p => gcSituacaoPessoa(p['Paciente']) !== 'lead').length],
 ['Pós-operatórios pendentes', posPendentes.length],
 ['Materiais no laboratório', labPendentes.length],
 ['Leads em aberto', orcAbertos.length]
@@ -88,6 +88,10 @@ function valorParaOrdenar(registro, campo) {
 if (abaAtual === 'Orçamentos' && campo === 'Próximo contato') {
 const aberto = !registro['Resultado'] || registro['Resultado'] === 'Em aberto';
 return { tipo: 'data', v: aberto ? proximoContatoLead(registro) : '' };
+}
+if (abaAtual === 'Orçamentos' && campo === 'Última conversa') {
+const h = gcHistoricoLead(registro), u = h[h.length - 1];
+return { tipo: 'data', v: (u && u.d) || converterParaISO(registro['Último contato']) || '' };
 }
 const bruto = registro[campo];
 if (bruto === null || bruto === undefined || bruto === '') return { tipo: 'vazio', v: '' };
@@ -268,8 +272,8 @@ botoes += recebido
 : `<button class="icon-btn quick" title="Marcar como Recebido" onclick="executarAlternancia('${aba}', '${id}', 'alternarLab')">✓</button>`;
 botoes += `<button class="icon-btn quick" title="Chamar o laboratório no WhatsApp" onclick="gcLabZap('${id}')">☎</button>`;
 }
-if (abaAtual === 'Pacientes') {
-botoes += `<button class="icon-btn quick gc-virarlead" title="Não fechou tratamento: mover para Orçamento em aberto" onclick="virarLead('${id}')">➜</button>`;
+if (abaAtual === 'Pacientes' && !gcSituacaoPessoa(r['Paciente'])) {
+botoes += `<button class="icon-btn quick gc-virarlead" title="Ainda não fechou tratamento: marcar como lead" onclick="virarLead('${id}')">➜</button>`;
 }
 if (abaAtual === 'Rotina') {
 const concluido = igual(r['Status'], 'Concluído');
@@ -278,6 +282,7 @@ botoes += concluido
 : `<button class="icon-btn quick" title="Concluir tarefa" onclick="executarAlternancia('${aba}', '${id}', 'alternarRotina')">✓</button>`;
 }
 if (abaAtual === 'Orçamentos' && !RESULTADOS_ENCERRADOS.includes(r['Resultado'])) {
+botoes += `<button class="icon-btn quick" title="Registrar conversa (o que foi falado e quando falar de novo)" onclick="gcRegistrarConversaLead('${id}')">✍</button>`;
 botoes += `<button class="icon-btn quick" title="Registrar contato feito e agendar o próximo" onclick="executarAlternancia('${aba}', '${id}', 'contatoOrcamento')">☎</button>`;
 botoes += `<button class="icon-btn quick" title="Fechou! Vira paciente" onclick="executarAlternancia('${aba}', '${id}', 'fecharOrcamento')">★</button>`;
 botoes += `<button class="icon-btn delete" title="Marcar como Não fechou" onclick="executarAlternancia('${aba}', '${id}', 'perderOrcamento')">✕</button>`;
@@ -392,9 +397,10 @@ if (tipo === 'contatoOrcamento') {
 const feitos = contatosFeitosLead(registro) + 1;
 if (feitos >= TOTAL_CONTATOS_LEAD) {
 if (!confirm(`Esse foi o ${TOTAL_CONTATOS_LEAD}º e último contato da cadência. Encerrar ${registro['Paciente']} como "Não fechou"?`)) return;
-alteracoes = { 'Último contato': hoje, 'Contatos feitos': feitos, 'Resultado': 'Não fechou' };
+alteracoes = { 'Último contato': hoje, 'Contatos feitos': feitos, 'Resultado': 'Não fechou', 'Aguardar até': '' };
 } else {
-alteracoes = { 'Último contato': hoje, 'Contatos feitos': feitos };
+/* contato feito: a data combinada já foi usada, volta o follow-up automático */
+alteracoes = { 'Último contato': hoje, 'Contatos feitos': feitos, 'Aguardar até': '' };
 }
 }
 if (tipo === 'fecharOrcamento') {
@@ -483,8 +489,14 @@ mostrarToast('Não foi possível salvar. A alteração foi desfeita.');
 });
 }
 function renderizarCelula(campo, valor, id) {
+if (abaAtual === 'Orçamentos' && campo === 'Última conversa') {
+const reg0 = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+return reg0 ? gcCelulaUltimaConversa(reg0) : '—';
+}
 if ((campo === 'Paciente' || campo === 'Indicado') && String(valor || '').trim() && typeof gcLinkPac === 'function') {
-return gcLinkPac(valor, escaparHTML(String(valor).toUpperCase()));
+const seloLead = abaAtual === 'Pacientes' && campo === 'Paciente' && gcSituacaoPessoa(valor) === 'lead'
+? ' <span class="alert-tag gc-lead" title="Ainda não fechou tratamento: está em Orçamento em aberto">lead</span>' : '';
+return gcLinkPac(valor, escaparHTML(String(valor).toUpperCase())) + seloLead;
 }
 if (campo === 'Telefone' && String(valor || '').replace(/\D/g, '')) {
 return '<span style="cursor:pointer" title="Clique para copiar o contato" onclick="copiarContatoTexto(\'' + escaparAtributo(String(valor)) + '\')">' + escaparHTML(String(valor)) + '</span>';
@@ -514,8 +526,10 @@ const prox = converterParaISO(valor);
 const hojeISO = dataHojeISO();
 const d = diasEntre(hojeISO, prox);
 const textoData = escaparHTML(formatarData(prox));
-if (d <= 0) return `<span class="alert-tag lembrete">hoje</span> ${escaparHTML(formatarData(hojeISO))}`;
-return `<span class="alert-tag lembrete">em ${d} ${d === 1 ? 'dia' : 'dias'}</span> ${textoData}`;
+const regP = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id)) || {};
+const combinado = converterParaISO(regP['Aguardar até']) ? ' <small class="gc-combinado" title="Data combinada com a pessoa (substitui o follow-up automático)">combinado</small>' : '';
+if (d <= 0) return `<span class="alert-tag lembrete">hoje</span> ${escaparHTML(formatarData(hojeISO))}${combinado}`;
+return `<span class="alert-tag lembrete">em ${d} ${d === 1 ? 'dia' : 'dias'}</span> ${textoData}${combinado}`;
 }
 if (CAMPOS_DATA.has(campo)) return escaparHTML(formatarData(valor));
 if (CAMPOS_MAIUSCULO.has(campo)) return escaparHTML(String(valor).toUpperCase());

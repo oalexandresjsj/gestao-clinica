@@ -330,15 +330,9 @@ function virarLead(id) {
 const p = (dados['Pacientes'] || []).find(x => String(x.ID) === String(id));
 if (!p) { mostrarToast('Paciente não encontrado.'); return; }
 const nome = p['Paciente'] || 'Este paciente';
-perguntarSimNao('Mover para Orçamento em aberto?', nome + ' ainda não fechou o tratamento? Ele sai de Pacientes e vai para Orçamento em aberto, com o mesmo telefone.', () => {
-const lead = { 'Paciente': p['Paciente'] || '', 'Telefone': p['Telefone'] || '', 'Contatos feitos': '0', 'Observações': p['Observações'] || '' };
-try { const prox = proximoContatoLead(lead); if (prox) lead['Próximo contato'] = prox; } catch (e) {}
-mostrarToast('Movendo para Orçamento em aberto...');
-const apagar = () => {
-if (ehRegistroVirtual(id)) { carregarDados(() => mostrarToast(nome + ' agora está em Orçamento em aberto.')); return; }
-chamarServidor('excluirRegistro', ['Pacientes', id], () => carregarDados(() => mostrarToast(nome + ' agora está em Orçamento em aberto.')), () => { carregarDados(); mostrarToast('Foi para Orçamento em aberto, mas não consegui tirar de Pacientes.'); });
-};
-chamarServidor('adicionarRegistro', ['Orçamentos', lead], apagar, () => mostrarToast('Não consegui mover para Orçamento em aberto.'));
+/* não apaga de Pacientes: fica com a marca "lead" e entra em Orçamento em aberto */
+perguntarSimNao('Marcar como lead?', nome + ' ainda não fechou o tratamento? Ele continua em Pacientes com a marca "lead" e entra em Orçamento em aberto para os contatos.', () => {
+gcTornarLead(p['Paciente'], p['Telefone'], '');
 }, null);
 }
 function confirmarExclusao(id) {

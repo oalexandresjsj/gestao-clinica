@@ -68,8 +68,6 @@ const campos = ABAS[abaAtual] || [];
 const campoStatus = campos.find(c => c === 'Status' || c === 'Resultado');
 const listaOpcoes = campoStatus ? obterOpcoesCampo(campoStatus, abaAtual) : null;
 document.getElementById('btnImportarAgenda').style.display = 'none';
-const btnRevLeads = document.getElementById('btnRevisarLeads');
-if (btnRevLeads) btnRevLeads.style.display = (abaAtual === 'Pacientes' || abaAtual === 'Orçamentos') ? '' : 'none';
 const barraFerramentas = document.querySelector('.module-toolbar');
 if (barraFerramentas) barraFerramentas.style.display = abaAtual === 'Agenda' ? 'none' : '';
 document.getElementById('btnNovoRegistro').style.display = abaAtual === 'Notas' ? 'none' : '';

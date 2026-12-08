@@ -19,6 +19,9 @@ const idx = ['1º contato', '2º contato', '3º contato', '4º contato', 'Últim
 return idx >= 0 ? idx : 0;
 }
 function proximoContatoLead(r) {
+/* data combinada com o lead tem prioridade sobre o follow-up automático */
+const combinada = converterParaISO(r['Aguardar até']);
+if (combinada) { const h = dataHojeISO(); return combinada < h ? h : combinada; }
 const feitos = contatosFeitosLead(r);
 if (feitos >= TOTAL_CONTATOS_LEAD) return '';
 const hoje = dataHojeISO();

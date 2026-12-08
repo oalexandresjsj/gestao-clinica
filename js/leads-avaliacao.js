@@ -57,63 +57,172 @@ leads.push({ 'Paciente': p['Paciente'], 'Telefone': p['Telefone'] || '', 'Data d
 return { pacientes, leads };
 }
 
-/* ----- Tela "Revisar leads": tira de Pacientes quem só fez avaliação e cria o lead ----- */
-let gcRevLeads = [], gcRevSel = new Set();
-function gcCandidatosLead() {
-const porPessoa = {};
-(dados['Agenda'] || []).forEach(r => {
-const k = gcChaveNome(r['Paciente']);
-if (!k || !gcAgendaEhAvaliacao(r)) return;
-const p = porPessoa[k] = porPessoa[k] || { k, nome: String(r['Paciente']).trim().toUpperCase(), tel: '', data: '', texto: '' };
-const d = converterParaISO(r['Data do atendimento']) || '';
-if (!p.tel && r['Telefone']) p.tel = String(r['Telefone']).trim();
-if (d >= p.data) { p.data = d; p.texto = [r['Procedimento'], r['Observações']].filter(Boolean).join(' · '); }
-});
-const pacPorChave = {}, comLead = new Set((dados['Orçamentos'] || []).map(x => gcChaveNome(x['Paciente'])));
-(dados['Pacientes'] || []).forEach(x => { const k = gcChaveNome(x['Paciente']); if (k) (pacPorChave[k] = pacPorChave[k] || []).push(x); });
-return Object.values(porPessoa).map(p => {
-const pcs = pacPorChave[p.k] || [];
-p.pacIds = pcs.map(x => x.ID);
-p.temLead = comLead.has(p.k);
-if (!p.tel) { const pc = pcs.find(x => x['Telefone']); if (pc) p.tel = String(pc['Telefone']).trim(); }
-return p;
-}).filter(p => !gcTemTratamento(p.nome) && (p.pacIds.length || !p.temLead))
-.sort((a, b) => b.data.localeCompare(a.data));
+/* ----- Lead ou paciente: escolha feita no menu da agenda, em Pacientes ou no perfil -----
+   Paciente confirmado: lead marcado como "Fechou", tem boleto/pós-op/laboratório, ou Situação = "Paciente" em Pacientes.
+   Lead: Situação = "Lead" em Pacientes, ou tem registro em Orçamento em aberto. O lead continua em Pacientes, com a marca "lead". */
+let gcSitCache = { ref: null, assin: '', mapa: null };
+function gcMapaSituacao() {
+const orc = dados['Orçamentos'] || [], pac = dados['Pacientes'] || [], fortes = ['Boletos', 'Pós-operatório', 'Laboratório'];
+const assin = fortes.map(a => (dados[a] || []).length).join('|') + '#' + orc.map(r => (r['Paciente'] || '') + ':' + (r['Resultado'] || '')).join(',') + '#' + pac.map(p => (p['Paciente'] || '') + ':' + (p['Situação'] || '')).join(',');
+if (gcSitCache.ref === dados && gcSitCache.assin === assin) return gcSitCache.mapa;
+const m = {};
+const de = k => (m[k] = m[k] || {});
+orc.forEach(r => { const k = gcChaveNome(r['Paciente']); if (!k) return; de(k).orc = true; if (r['Resultado'] === 'Fechou') de(k).fechou = true; });
+fortes.forEach(a => (dados[a] || []).forEach(r => { const k = gcChaveNome(r['Paciente']); if (k) de(k).trat = true; }));
+pac.forEach(p => { const s = String(p['Situação'] || '').trim(), k = gcChaveNome(p['Paciente']); if (s && k && !de(k).marcado) de(k).marcado = s; });
+gcSitCache = { ref: dados, assin, mapa: m };
+return m;
 }
-function gcRevisarLeads() {
-gcRevLeads = gcCandidatosLead();
-gcRevSel = new Set(gcRevLeads.map(p => p.k));
-if (!gcRevLeads.length) { mostrarToast('Ninguém que só fez avaliação está em Pacientes. Tudo certo!'); return; }
-const lista = '<div style="max-height:50vh;overflow:auto;margin:10px 0;border:1px solid var(--border);border-radius:10px">' + gcRevLeads.map((p, i) =>
-'<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;text-align:left">' +
-'<input type="checkbox" checked style="margin-top:3px" onchange="gcRevMarcar(' + i + ', this.checked)">' +
-'<span style="flex:1;min-width:0"><b>' + escaparHTML(p.nome) + '</b><br><small style="color:var(--muted)">' +
-escaparHTML((p.data ? formatarData(p.data) : 'sem data') + (p.texto ? ' · ' + p.texto : '')) + '<br>' +
-(p.pacIds.length ? 'Sai de Pacientes' : 'Não está em Pacientes') + ' · ' + (p.temLead ? 'já está em Orçamento em aberto' : 'vai para Orçamento em aberto') + '</small></span></label>'
-).join('') + '</div>';
-abrirDialogo('Revisar avaliações', gcRevLeads.length + ' pessoa(s) só fizeram avaliação e não têm tratamento, boleto, cirurgia ou laboratório. Desmarque quem já é paciente. Ao confirmar, cada pessoa marcada vai para Orçamento em aberto e sai de Pacientes (isso não pode ser desfeito).', lista, [
-{ rotulo: 'Cancelar' },
-{ rotulo: 'Confirmar', primario: true, acao: () => gcAplicarRevisaoLeads() }
+/* 'paciente', 'lead' ou '' (ainda não definido) */
+function gcSituacaoPessoa(nome) {
+const k = gcChaveNome(nome);
+if (!k) return '';
+const o = gcMapaSituacao()[k];
+if (!o) return '';
+if (o.fechou || o.trat || o.marcado === 'Paciente') return 'paciente';
+if (o.marcado === 'Lead' || o.orc) return 'lead';
+return '';
+}
+function gcPacientesDoNome(nome) { const k = gcChaveNome(nome); return k ? (dados['Pacientes'] || []).filter(p => gcChaveNome(p['Paciente']) === k && !ehRegistroVirtual(p.ID)) : []; }
+function gcOrcamentosDoNome(nome) { const k = gcChaveNome(nome); return k ? (dados['Orçamentos'] || []).filter(r => gcChaveNome(r['Paciente']) === k) : []; }
+
+/* marca como lead: abre (ou reabre) o Orçamento em aberto e põe a marca "Lead" em Pacientes, sem apagar nada */
+async function gcTornarLead(nome, telefone, dataAvaliacao) {
+nome = String(nome || '').trim().toUpperCase();
+if (!nome) return;
+const sit = gcSituacaoPessoa(nome);
+if (sit === 'paciente') { mostrarToast(nome + ' já está confirmado como paciente.'); return; }
+mostrarToast('Marcando ' + nome + ' como lead...');
+try {
+const orcs = gcOrcamentosDoNome(nome);
+if (!orcs.some(r => !RESULTADOS_ENCERRADOS.includes(r['Resultado']))) {
+if (orcs.length) {
+const ult = orcs.slice().sort((a, b) => (converterParaISO(a['Data da avaliação']) || '').localeCompare(converterParaISO(b['Data da avaliação']) || '')).pop();
+await gcChamar('atualizarRegistro', ['Orçamentos', ult.ID, { 'Resultado': 'Em aberto', 'Contatos feitos': '0', 'Aguardar até': '', 'Data da avaliação': converterParaISO(ult['Data da avaliação']) || dataHojeISO() }]);
+} else {
+await gcChamar('adicionarVariosRegistros', ['Orçamentos', [{ 'Paciente': nome, 'Telefone': telefone || '', 'Data da avaliação': dataAvaliacao || dataHojeISO(), 'Contatos feitos': '0', 'Observações': 'Lead marcado pela agenda.' }]]);
+}
+}
+for (const p of gcPacientesDoNome(nome)) {
+if (p['Situação'] !== 'Lead') await gcChamar('atualizarRegistro', ['Pacientes', p.ID, { 'Situação': 'Lead' }]);
+}
+mostrarToast(nome + ' agora é lead e está em Orçamento em aberto.');
+} catch (e) { console.error(e); mostrarToast('Não consegui marcar como lead. Tente de novo.'); }
+carregarDados();
+}
+/* confirma como paciente (pede confirmação). Depois disso a opção "lead" some. */
+function gcConfirmarPaciente(nome, telefone) {
+nome = String(nome || '').trim().toUpperCase();
+if (!nome) return;
+if (gcSituacaoPessoa(nome) === 'paciente') { mostrarToast(nome + ' já está confirmado como paciente.'); return; }
+perguntarSimNao('Confirmar como paciente?', 'Tem certeza de que ' + nome + ' fechou tratamento e é paciente? Depois de confirmar, a opção de marcar como lead deixa de aparecer.', async () => {
+mostrarToast('Confirmando ' + nome + ' como paciente...');
+try {
+/* primeiro Pacientes (evita cadastro duplicado), depois fecha o lead em aberto */
+const pacs = gcPacientesDoNome(nome);
+if (pacs.length) { for (const p of pacs) await gcChamar('atualizarRegistro', ['Pacientes', p.ID, { 'Situação': 'Paciente' }]); }
+else await gcChamar('adicionarVariosRegistros', ['Pacientes', [{ 'Paciente': nome, 'Telefone': telefone || '', 'Situação': 'Paciente' }]]);
+const hoje = dataHojeISO();
+for (const r of gcOrcamentosDoNome(nome).filter(r => !RESULTADOS_ENCERRADOS.includes(r['Resultado']))) {
+await gcChamar('atualizarRegistro', ['Orçamentos', r.ID, { 'Resultado': 'Fechou', 'Último contato': hoje }]);
+}
+mostrarToast(nome + ' confirmado como paciente.');
+} catch (e) { console.error(e); mostrarToast('Não consegui confirmar como paciente. Tente de novo.'); }
+carregarDados();
+}, null);
+}
+/* bloco "Lead ou paciente?" do menu da agenda */
+function gcHtmlSituacaoAgenda(r, idEsc) {
+const s = gcSituacaoPessoa(r['Paciente']);
+if (s === 'paciente') return '<div class="st-situacao"><span class="st-selo-pac">✓ Paciente</span></div>';
+return '<div class="st-situacao"><span class="st-sit-rot">' + (s === 'lead' ? 'É lead (ainda não fechou)' : 'É lead ou paciente?') + '</span>' +
+'<button type="button" class="st-sit-btn' + (s === 'lead' ? ' ativo' : '') + '" onclick="gcMarcarLeadAgenda(\'' + idEsc + '\')">' + (s === 'lead' ? '✓ Lead' : 'Lead') + '</button>' +
+'<button type="button" class="st-sit-btn" onclick="gcMarcarPacienteAgenda(\'' + idEsc + '\')">Paciente</button></div>';
+}
+function gcMarcarLeadAgenda(id) {
+const r = registroAgendaPorId(id);
+if (!r) return;
+fecharMenuStatus();
+if (gcSituacaoPessoa(r['Paciente']) === 'lead') { mostrarToast(String(r['Paciente']).toUpperCase() + ' já é lead. Para virar paciente, toque em "Paciente".'); return; }
+gcTornarLead(r['Paciente'], telefoneDaAgenda(r), converterParaISO(r['Data do atendimento']));
+}
+function gcMarcarPacienteAgenda(id) {
+const r = registroAgendaPorId(id);
+if (!r) return;
+fecharMenuStatus();
+gcConfirmarPaciente(r['Paciente'], telefoneDaAgenda(r));
+}
+
+/* ----- Conversas com o lead: guardadas no próprio Orçamento (coluna "Histórico de conversas", em JSON) ----- */
+function gcHistoricoLead(r) {
+try { const a = JSON.parse((r && r['Histórico de conversas']) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.d) : []; } catch (e) { return []; }
+}
+/* célula "Última conversa": resumo; o balão (ao passar o mouse) mostra as 3 últimas; o clique abre tudo */
+function gcCelulaUltimaConversa(r) {
+const h = gcHistoricoLead(r), u = h[h.length - 1], idEsc = escaparAtributo(r.ID);
+const balao = h.slice(-3).reverse().map(x => formatarData(x.d) + ': ' + x.t + (x.p ? ' (próximo contato: ' + formatarData(x.p) + ')' : '')).join('\n');
+let txt;
+if (u) txt = '<b>' + escaparHTML(formatarData(u.d).slice(0, 5)) + '</b> ' + escaparHTML(u.t.length > 60 ? u.t.slice(0, 60) + '…' : u.t);
+else if (converterParaISO(r['Último contato'])) txt = '<b>' + escaparHTML(formatarData(converterParaISO(r['Último contato'])).slice(0, 5)) + '</b> <span class="gc-conv-mudo">sem anotação</span>';
+else txt = '<span class="gc-conv-mudo">nenhuma conversa</span>';
+return '<span class="gc-conv" title="' + escaparAtributo(balao || 'Clique para ver ou registrar conversas') + '" onclick="gcAbrirConversasLead(\'' + idEsc + '\')">' + txt +
+(h.length > 1 ? ' <span class="gc-conv-n">+' + (h.length - 1) + '</span>' : '') + '</span>';
+}
+function gcAbrirConversasLead(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r) return;
+const h = gcHistoricoLead(r).slice().reverse();
+const queixa = '<div class="gc-conv-queixa"><b>Queixa principal:</b> ' + (r['Queixa principal'] ? escaparHTML(r['Queixa principal']) : '<span class="gc-conv-mudo">não preenchida (use ✎ Editar)</span>') +
+(converterParaISO(r['Data da avaliação']) ? '<br><b>Primeira vez:</b> ' + escaparHTML(formatarData(converterParaISO(r['Data da avaliação']))) : '') + '</div>';
+const lista = h.length
+? '<div class="gc-conv-lista">' + h.map(x => '<div class="gc-conv-item"><div class="gc-conv-data">' + escaparHTML(formatarData(x.d)) + (x.p ? ' · próximo contato combinado: ' + escaparHTML(formatarData(x.p)) : '') + '</div><div>' + escaparHTML(x.t) + '</div></div>').join('') + '</div>'
+: '<p class="gc-conv-mudo">Nenhuma conversa registrada ainda.</p>';
+abrirDialogo('Conversas com ' + String(r['Paciente'] || '').toUpperCase(), h.length + ' conversa(s) registrada(s), da mais recente para a mais antiga.', queixa + lista, [
+{ rotulo: 'Fechar' },
+...(RESULTADOS_ENCERRADOS.includes(r['Resultado']) ? [] : [{ rotulo: '+ Registrar conversa', primario: true, acao: () => gcRegistrarConversaLead(id) }])
 ]);
 }
-function gcRevMarcar(i, marcado) { const p = gcRevLeads[i]; if (!p) return; if (marcado) gcRevSel.add(p.k); else gcRevSel.delete(p.k); }
-async function gcAplicarRevisaoLeads() {
-const escolhidos = gcRevLeads.filter(p => gcRevSel.has(p.k));
-if (!escolhidos.length) { mostrarToast('Nenhuma pessoa marcada.'); return; }
-mostrarToast('Movendo ' + escolhidos.length + ' pessoa(s) para Orçamento em aberto...');
-let leads = 0, removidos = 0, erros = 0;
-for (const p of escolhidos) {
-try {
-/* primeiro cria o lead; só tira de Pacientes se o lead existir */
-if (!p.temLead) {
-await gcChamar('adicionarVariosRegistros', ['Orçamentos', [{ 'Paciente': p.nome, 'Telefone': p.tel, 'Data da avaliação': p.data, 'Observações': 'Lead criado pela revisão (avaliação).' }]]);
-leads++;
+/* os campos do diálogo somem ao fechar; por isso os valores ficam guardados aqui enquanto você digita */
+let gcConvTmp = null;
+function gcRegistrarConversaLead(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+if (!r) return;
+if (!gcConvTmp || gcConvTmp.id !== String(id)) gcConvTmp = { id: String(id), d: dataHojeISO(), t: '', op: 'auto', data: '' };
+const f = gcConvTmp;
+const opcoes = [['auto', 'Seguir o follow-up automático'], ['7', 'Daqui a 1 semana'], ['15', 'Daqui a 15 dias'], ['30', 'Daqui a 1 mês'], ['data', 'Escolher uma data']];
+const campos = '<div class="gc-conv-form">' +
+'<label>Data da conversa<input type="date" id="dlgData" value="' + escaparAtributo(f.d) + '" oninput="gcConvTmp.d=this.value"></label>' +
+'<label>O que foi conversado (tratativa)<textarea rows="4" placeholder="Ex.: achou o valor alto; vai ver com o marido e responde na sexta." oninput="gcConvTmp.t=this.value">' + escaparHTML(f.t) + '</textarea></label>' +
+'<label>Quando falar de novo<select onchange="gcConvTmp.op=this.value;document.getElementById(\'gcConvDataBox\').style.display=this.value===\'data\'?\'\':\'none\'">' +
+opcoes.map(o => '<option value="' + o[0] + '"' + (f.op === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
+'<label id="gcConvDataBox" style="' + (f.op === 'data' ? '' : 'display:none') + '">Data combinada<input type="date" value="' + escaparAtributo(f.data) + '" oninput="gcConvTmp.data=this.value"></label>' +
+'</div>';
+abrirDialogo('Registrar conversa — ' + String(r['Paciente'] || '').toUpperCase(), 'Se a pessoa pediu para falar só daqui a um tempo, escolha em "Quando falar de novo". Isso substitui o cálculo automático.', campos, [
+{ rotulo: 'Cancelar', acao: () => { gcConvTmp = null; } },
+{ rotulo: 'Salvar conversa', primario: true, acao: (v) => { if (v) f.d = v; gcSalvarConversaLead(id); } }
+]);
 }
-for (const id of p.pacIds) { await gcChamar('excluirRegistro', ['Pacientes', id]); removidos++; }
-} catch (e) { console.error(e); erros++; }
-}
-mostrarToast(leads + ' orçamento(s) em aberto criado(s) • ' + removidos + ' removido(s) de Pacientes' + (erros ? ' • ' + erros + ' erro(s)' : '') + '.');
-carregarDados();
+function gcSalvarConversaLead(id) {
+const r = (dados['Orçamentos'] || []).find(x => String(x.ID) === String(id));
+const f = gcConvTmp;
+if (!r || !f) return;
+const texto = String(f.t || '').trim();
+if (!texto) { mostrarToast('Escreva o que foi conversado.'); gcRegistrarConversaLead(id); return; }
+const d = converterParaISO(f.d) || dataHojeISO();
+let prox = '';
+if (f.op === 'data') {
+prox = converterParaISO(f.data);
+if (!prox) { mostrarToast('Escolha a data combinada.'); gcRegistrarConversaLead(id); return; }
+} else if (f.op !== 'auto') prox = ajustarParaDiaUtil(adicionarDiasISO(d, Number(f.op)));
+const h = gcHistoricoLead(r);
+h.push({ d: d, t: texto, p: prox });
+h.sort((a, b) => a.d.localeCompare(b.d));
+/* cada conversa conta como um contato da cadência; com data combinada, a cadência não se encerra */
+let feitos = contatosFeitosLead(r) + 1;
+feitos = Math.min(feitos, prox ? TOTAL_CONTATOS_LEAD - 1 : TOTAL_CONTATOS_LEAD);
+const ultimo = [converterParaISO(r['Último contato']) || '', d].sort().pop();
+gcConvTmp = null;
+salvarAlteracaoRapida('Orçamentos', r, { 'Histórico de conversas': JSON.stringify(h), 'Último contato': ultimo, 'Contatos feitos': String(feitos), 'Aguardar até': prox });
 }
 
 let agendaSincronizadaNaSessao = false;
