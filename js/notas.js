@@ -177,14 +177,12 @@ if (da !== db) return da.localeCompare(db);
 return normalizarHora(a['Horário']).localeCompare(normalizarHora(b['Horário']));
 });
 }
-let notasPeriodo = 'todas', pastasPeriodo = 'todas', notasMes = null;
+let notasPeriodo = 'todas', notasMes = null;
 const MESES_NOTA = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const CORES_PADRAO_NOTA = ['#FBD3AE', '#F3E3A3', '#BCCDE8'];
-const NT_ICO = {
-nota: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>',
-alerta: '<svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01"/><path d="M10.300 3.900 2.400 18a2 2 0 0 0 1.700 3h15.800a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/></svg>',
-check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.700 2.700L16 9.500"/></svg>'
-};
+// Cores vivas dos cartões (as antigas de CORES_NOTA continuam valendo para notas que já têm cor salva)
+const CORES_VIVAS_NOTA = ['#FFC86B', '#FF9F7A', '#C3A6F7', '#7FD6F0', '#E4EE8A', '#8FE0B8', '#FFB3C7'];
+const NOMES_VIVAS_NOTA = ['Amarelo', 'Laranja', 'Lilás', 'Azul', 'Limão', 'Menta', 'Rosa'];
+const CORES_PADRAO_NOTA = CORES_VIVAS_NOTA.slice(0, 5);
 function somarDiasNota(iso, n) {
 const [a, m, d] = iso.split('-').map(Number);
 return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
@@ -201,9 +199,9 @@ return true;
 }
 function corDaNota(r) {
 const c = String(r['Cor'] || '').toUpperCase();
-if (CORES_NOTA.includes(c) && c !== '#FFFFFF') return c;
-if (igual(r['Status'], 'Feita')) return '#D5DDEA';
-if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''))) return '#F6C4BE';
+if ((CORES_VIVAS_NOTA.includes(c) || CORES_NOTA.includes(c)) && c !== '#FFFFFF') return c;
+if (igual(r['Status'], 'Feita')) return '#E3E6EC';
+if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''))) return '#FF9F7A';
 let h = 0; String(r.ID || '').split('').forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) % 997; });
 return CORES_PADRAO_NOTA[h % CORES_PADRAO_NOTA.length];
 }
@@ -215,7 +213,6 @@ notasMes = a + '-' + String(m).padStart(2, '0');
 notasPeriodo = 'mes';
 renderizarNotas();
 }
-function escolherPastaNota(k) { notasFiltro = notasFiltro === k ? 'todas' : k; renderizarNotas(); }
 function tituloCorpoNota(texto) {
 const bruto = String(texto || '').trim();
 if (!bruto) return { t: '', c: '' };
@@ -241,6 +238,7 @@ function notaEhLista(raw) {
 const L = String(raw || '').split(/\n/);
 const corpo = L.slice(1).filter(l => l.trim());
 if (!corpo.length) return false;
+if (corpo.some(l => /^\s*[-*•]\s*\[[ xX]\]/.test(l))) return true;
 return (/lista|compras/i.test(L[0]) && L[0].length <= 70) || (corpo.length >= 2 && corpo.every(l => /^\s*[-*•]\s/.test(l)));
 }
 function itensDaNota(raw) {
@@ -251,7 +249,7 @@ function textoDaLista(L) { return [L.titulo].concat(L.itens.map(x => '- [' + (x.
 function htmlItensNota(r, id) {
 const L = itensDaNota(r['Nota']);
 let h = L.itens.map((x, k) => '<div class="nt-it' + (x.ok ? ' ok' : '') + '" onclick="event.stopPropagation(); alternarItemNota(\'' + id + '\', ' + k + ')"><button type="button" class="nt-ck">' + (x.ok ? '✓' : '') + '</button><span class="t">' + escaparHTML(x.txt) + '</span></div>').join('');
-if (L.itens.some(x => x.ok)) h += '<button type="button" class="nt-limpar" onclick="event.stopPropagation(); limparItensNota(\'' + id + '\')">Limpar comprados</button>';
+if (L.itens.some(x => x.ok)) h += '<button type="button" class="nt-limpar" onclick="event.stopPropagation(); limparItensNota(\'' + id + '\')">Limpar marcados</button>';
 return h;
 }
 function alternarItemNota(id, k) {
@@ -265,67 +263,68 @@ const reg = (dados['Notas'] || []).find(x => String(x.ID) === String(id)); if (!
 const L = itensDaNota(reg['Nota']); L.itens = L.itens.filter(x => !x.ok);
 salvarAlteracaoRapida('Notas', reg, { 'Nota': textoDaLista(L) });
 }
+function dataCurtaNota(iso) {
+const [a, m, d] = iso.split('-').map(Number);
+return d + ' ' + MESES_NOTA[m - 1].slice(0, 3) + (String(a) !== dataHojeISO().slice(0, 4) ? ' ' + a : '');
+}
 function renderizarNotas() {
 const el = document.getElementById('notasLista');
 const hoje = dataHojeISO();
 const busca = pacNormaliza(document.getElementById('searchInput').value);
 const todas = dados['Notas'] || [];
 const ehFeita = r => igual(r['Status'], 'Feita');
-const ehRevisar = r => !ehFeita(r) && ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''));
-const dasPastas = todas.filter(r => notaNoPeriodo(r, pastasPeriodo, hoje));
-const nPend = dasPastas.filter(r => !ehFeita(r)).length, nRev = dasPastas.filter(ehRevisar).length, nFeitas = dasPastas.filter(ehFeita).length;
-const rotN = n => n + (n === 1 ? ' nota' : ' notas');
-const tabs = (atual, fn, extra) => '<div class="nt-tabs">' + [['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês'], ['todas', 'Todas']].map(([k, rot]) => '<button type="button" class="' + (atual === k ? 'ativa' : '') + '" onclick="' + fn + '(\'' + k + '\')">' + rot + '</button>').join('') + '</div>';
-const pasta = (k, rot, n, cor, icor, ico) => '<button type="button" class="nt-pasta' + (notasFiltro === k ? ' ativa' : '') + '" style="--c:' + cor + ';--i:' + icor + '" onclick="escolherPastaNota(\'' + k + '\')"><span class="nt-pasta-ico">' + ico + '</span><span><div class="nt-pasta-tit">' + rot + '</div><div class="nt-pasta-sub">' + rotN(n) + '</div></span></button>';
 const lista = ordenarNotas(todas.filter(r => {
-if (notasFiltro === 'pendentes' && ehFeita(r)) return false;
-if (notasFiltro === 'feitas' && !ehFeita(r)) return false;
-if (notasFiltro === 'revisar' && !ehRevisar(r)) return false;
 if (!notaNoPeriodo(r, notasPeriodo, hoje)) return false;
 return !busca || pacNormaliza(r['Nota']).includes(busca);
 }));
 const mesRef = notasMes || hoje.slice(0, 7);
 const mesTxt = MESES_NOTA[Number(mesRef.slice(5)) - 1] + ' ' + mesRef.slice(0, 4);
+const tabs = '<div class="nt-tabs">' + [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês'], ['todas', 'Todas']].map(([k, rot]) => '<button type="button" class="' + (notasPeriodo === k ? 'ativa' : '') + '" onclick="definirPeriodoNotas(\'' + k + '\')">' + rot + '</button>').join('') + '</div>';
 let h = '<div class="nt">' +
-'<div class="nt-cab"><div><h2>Pastas</h2>' + tabs(pastasPeriodo, 'definirPeriodoPastas') + '</div></div>' +
-'<div class="nt-grade">' +
-pasta('pendentes', 'Pendentes', nPend, '#DDE6F4', '#8FA5CC', NT_ICO.nota) +
-pasta('revisar', 'Para revisar', nRev, '#FBDCC4', '#F4721E', NT_ICO.alerta) +
-pasta('feitas', 'Concluídas', nFeitas, '#DDEFE6', '#5FA88A', NT_ICO.check) +
-'<button type="button" class="nt-novo" onclick="alternarMic()"><span class="nt-novo-ico">' + ICONE_NOTA.mic + '</span>Nota por voz</button>' +
-'</div>' +
-'<div class="nt-cab"><div><h2>Minhas notas</h2>' + tabs(notasPeriodo, 'definirPeriodoNotas') + '</div>' +
-'<div class="nt-mes"><button type="button" onclick="mudarMesNotas(-1)" title="Mês anterior">◀</button><span>' + mesTxt + '</span><button type="button" onclick="mudarMesNotas(1)" title="Próximo mês">▶</button></div></div>' +
-'<div class="nt-grade notas">';
+'<div class="nt-cab"><h1>Notas</h1>' +
+'<div class="nt-cab-acoes">' + tabs +
+(notasPeriodo === 'mes' ? '<div class="nt-mes"><button type="button" onclick="mudarMesNotas(-1)" title="Mês anterior">‹</button><span>' + mesTxt + '</span><button type="button" onclick="mudarMesNotas(1)" title="Próximo mês">›</button></div>' : '') +
+'<button type="button" class="nt-bola claro" title="Nota por voz" onclick="alternarMic()">' + ICONE_NOTA.mic + '</button>' +
+'<button type="button" class="nt-bola" title="Nova nota" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>' +
+'</div></div>' +
+'<div class="nt-grade">';
 h += lista.map(r => {
 const feita = ehFeita(r);
 const d = converterParaISO(r['Data']);
 const atrasada = !feita && d && d < hoje;
 const id = escaparAtributo(r.ID);
 const paleta = notaPaletaAberta === String(r.ID);
+const ehLista = notaEhLista(r['Nota']);
+let titulo, corpo = '', contagem = '';
+if (ehLista) {
+const L = itensDaNota(r['Nota']);
+titulo = L.titulo || 'Lista';
+contagem = L.itens.filter(x => x.ok).length + '/' + L.itens.length;
+} else {
 const tc = tituloCorpoNota(r['Nota']);
-const titulo = tc.t, corpo = tc.c;
+titulo = tc.t; corpo = tc.c;
+}
 const hora = horaAmigavel(r['Horário']);
-const rodape = (hora ? hora : '') + (hora && d ? ', ' : '') + (d ? nomeDiaSemana(d) : '') || 'Sem data';
+const quando = (d ? dataCurtaNota(d) : '') + (d && hora ? ', ' : '') + (hora || '');
 const cor = corDaNota(r);
-return '<div class="nt-card' + (feita ? ' feita' : '') + (paleta ? ' paleta-aberta' : '') + '" style="--cor:' + cor + '" onclick="editarNota(\'' + id + '\')">' +
-'<div class="nt-data">' + (d ? escaparHTML(formatarData(d)) : 'Sem data') + '</div>' +
-'<div class="nt-topo"><div class="nt-tit">' + escaparHTML(titulo) + '</div><button type="button" class="nt-edit" title="Editar" onclick="event.stopPropagation(); editarNota(\'' + id + '\')">' + ICONE_NOTA.editar + '</button></div>' +
-'<div class="nt-linha"></div>' +
-'<div class="nt-corpo">' + (notaEhLista(r['Nota']) ? htmlItensNota(r, id) : escaparHTML(corpo)) + htmlAgendamentoNota(r, id) + '</div>' +
-(paleta ? '<div class="keep-paleta" onclick="event.stopPropagation()">' + CORES_NOTA.map((c, k) => '<button type="button" class="keep-cor' + (c === String(r['Cor'] || '').toUpperCase() ? ' sel' : '') + '" style="--cor:' + c + '" title="' + NOMES_COR[k] + '" onclick="mudarCorNota(\'' + id + '\', \'' + c + '\')"></button>').join('') + '</div>' : '') +
-'<div class="nt-pe"><span class="nt-hora' + (atrasada ? ' atrasada' : '') + '">' + ICONE_NOTA.relogio + escaparHTML(rodape) + '</span>' +
-'<span class="nt-acoes">' +
-'<button type="button" class="keep-ic" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); alternarNotaFeita(\'' + id + '\')">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '</button>' +
-'<button type="button" class="keep-ic" title="Cor da nota" onclick="event.stopPropagation(); abrirPaletaNota(\'' + id + '\')">' + ICONE_NOTA.cor + '</button>' +
-'<button type="button" class="keep-ic" title="Apagar" onclick="event.stopPropagation(); apagarNota(\'' + id + '\')">' + ICONE_NOTA.lixo + '</button>' +
-'</span></div></div>';
+const corAtual = String(r['Cor'] || '').toUpperCase();
+return '<div class="nt-card' + (feita ? ' feita' : '') + (ehLista ? ' lista' : '') + (paleta ? ' paleta-aberta' : '') + '" style="--cor:' + cor + '" onclick="editarNota(\'' + id + '\')">' +
+'<div class="nt-acoes">' +
+'<button type="button" class="nt-ic" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); alternarNotaFeita(\'' + id + '\')">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '</button>' +
+'<button type="button" class="nt-ic" title="Cor da nota" onclick="event.stopPropagation(); abrirPaletaNota(\'' + id + '\')">' + ICONE_NOTA.cor + '</button>' +
+'<button type="button" class="nt-ic" title="Apagar" onclick="event.stopPropagation(); apagarNota(\'' + id + '\')">' + ICONE_NOTA.lixo + '</button>' +
+'</div>' +
+'<div class="nt-tit">' + escaparHTML(titulo) + '</div>' +
+'<div class="nt-corpo">' + (ehLista ? htmlItensNota(r, id) : escaparHTML(corpo)) + htmlAgendamentoNota(r, id) + '</div>' +
+(paleta ? '<div class="nt-paleta" onclick="event.stopPropagation()">' + CORES_VIVAS_NOTA.map((c, k) => '<button type="button" class="nt-cor' + (c === corAtual ? ' sel' : '') + '" style="--cor:' + c + '" title="' + NOMES_VIVAS_NOTA[k] + '" onclick="mudarCorNota(\'' + id + '\', \'' + c + '\')"></button>').join('') + '</div>' : '') +
+'<div class="nt-pe"><span class="nt-quando' + (atrasada ? ' atrasada' : '') + '">' + escaparHTML(quando) + (contagem ? '<span class="nt-conta">' + contagem + '</span>' : '') + '</span>' +
+'<button type="button" class="nt-edit" title="Editar" onclick="event.stopPropagation(); editarNota(\'' + id + '\')">' + ICONE_NOTA.editar + '</button>' +
+'</div></div>';
 }).join('');
-if (!lista.length) h += '<div class="nt-vazio">Nenhuma nota aqui' + (notasFiltro === 'feitas' ? ' ainda' : '') + '.</div>';
-h += '<button type="button" class="nt-novo" onclick="editarNota(null)"><span class="nt-novo-ico">' + ICONE_NOTA.editar + '</span>Nova nota</button></div></div>';
+if (!lista.length) h += '<div class="nt-vazio">' + (busca ? 'Nenhuma nota encontrada.' : 'Nenhuma nota por aqui. Toque em + para criar.') + '</div>';
+h += '</div></div>';
 el.innerHTML = h;
 }
-function definirPeriodoPastas(k) { pastasPeriodo = k; renderizarNotas(); }
 function definirPeriodoNotas(k) { notasPeriodo = k; if (k === 'mes' && !notasMes) notasMes = dataHojeISO().slice(0, 7); renderizarNotas(); }
 function abrirPaletaNota(id) {
 notaPaletaAberta = notaPaletaAberta === String(id) ? null : String(id);
@@ -441,35 +440,105 @@ mostrarToast('Agendamento desfeito.');
 }, () => mostrarToast('Não consegui desfazer agora. Tente de novo.'));
 }, () => {});
 }
+let notaModoEdicao = 'texto';
 function editarNota(id) {
 const reg = id ? notaPorId(id) : null;
 if (id && !reg) return;
 abrirDialogo(reg ? 'Editar nota' : 'Nova nota', '',
-'<textarea id="notaTexto" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit" placeholder="O que precisa ser feito?" oninput="previaNota()"></textarea>' +
-'<div id="notaPrevia" style="margin-top:8px;min-height:22px"></div>' +
-'<div style="font-size:11px;color:var(--muted);margin-top:2px">Dica: aperte Windows + H para ditar. A data e a hora ditas (ex.: "amanhã às 15h") são reconhecidas ao salvar.</div>' +
-'<div style="display:flex;gap:10px;margin-top:10px"><label style="flex:1;font-size:12px;color:var(--muted)">Data<input type="date" id="notaData" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:10px;font:inherit"></label>' +
-'<label style="flex:1;font-size:12px;color:var(--muted)">Horário<input type="time" id="notaHora" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:10px;font:inherit"></label></div>', []);
-document.getElementById('notaTexto').value = reg ? (reg['Nota'] || '') : '';
+'<div class="nt-modo"><button type="button" id="ntModoTexto" onclick="trocarModoNota(\'texto\')">Texto</button><button type="button" id="ntModoLista" onclick="trocarModoNota(\'lista\')">Lista de tarefas</button></div>' +
+'<div id="ntCampoTexto"><textarea id="notaTexto" class="nt-campo" rows="5" placeholder="O que precisa ser feito?" oninput="previaNota()"></textarea><div id="notaPrevia" class="nt-previa"></div></div>' +
+'<div id="ntCampoLista" style="display:none"><input type="text" id="notaTitulo" class="nt-campo nt-campo-tit" placeholder="Título da lista"><div id="notaItens" class="nt-ed-itens"></div><button type="button" class="nt-add" onclick="adicionarItemEdicao()">+ Adicionar item</button></div>' +
+'<div class="nt-quando-ed"><label>Data<input type="date" id="notaData"></label><label>Horário<input type="time" id="notaHora"></label></div>' +
+'<div class="nt-dica">Dica: aperte Windows + H para ditar. No texto, data e hora ditas (ex.: "amanhã às 15h") são reconhecidas ao salvar.</div>', []);
+document.querySelector('#dlgFundo .dlg-caixa').classList.add('nt-dlg');
 document.getElementById('notaData').value = reg ? (converterParaISO(reg['Data']) || '') : '';
 const hn = reg ? normalizarHora(reg['Horário']) : '';
 document.getElementById('notaHora').value = hn ? hn.replace('h', ':') : '';
+if (reg && notaEhLista(reg['Nota'])) {
+const L = itensDaNota(reg['Nota']);
+document.getElementById('notaTitulo').value = L.titulo;
+L.itens.forEach(x => adicionarItemEdicao(x.txt, x.ok, null, true));
+trocarModoNota('lista', true);
+} else {
+document.getElementById('notaTexto').value = reg ? (reg['Nota'] || '') : '';
+trocarModoNota('texto', true);
+}
 const area = document.querySelector('#dlgFundo .dlg-botoes');
 const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'btn btn-secondary'; b1.textContent = 'Cancelar'; b1.onclick = fecharDialogo;
 const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'btn btn-primary'; b2.textContent = 'Salvar';
 b2.onclick = () => {
+const dataEsc = document.getElementById('notaData').value || '', horaEsc = document.getElementById('notaHora').value;
+const campos = { 'Data': dataEsc, 'Horário': normalizarHora(horaEsc) };
+if (notaModoEdicao === 'lista') {
+const itens = itensDaEdicao().filter(x => x.txt);
+if (!itens.length) { mostrarToast('Escreva pelo menos um item.'); return; }
+campos['Nota'] = textoDaLista({ titulo: document.getElementById('notaTitulo').value.trim() || 'Lista de tarefas', itens: itens });
+} else {
 const texto = document.getElementById('notaTexto').value.trim();
 if (!texto) { mostrarToast('Escreva a nota.'); return; }
-const campos = { 'Nota': texto, 'Data': document.getElementById('notaData').value || '', 'Horário': normalizarHora(document.getElementById('notaHora').value) };
+campos['Nota'] = texto;
 const lido = interpretarNota(texto);
 if (!campos['Data'] && lido.data) campos['Data'] = lido.data;
 if (!campos['Horário'] && lido.hora) campos['Horário'] = lido.hora;
-if ((lido.data || lido.hora) && lido.texto && (!document.getElementById('notaData').value || !document.getElementById('notaHora').value)) campos['Nota'] = lido.texto;
+if ((lido.data || lido.hora) && lido.texto && (!dataEsc || !horaEsc)) campos['Nota'] = lido.texto;
+}
 fecharDialogo();
 if (reg) salvarAlteracaoRapida('Notas', reg, campos); else criarNota(campos);
 };
 area.appendChild(b1); area.appendChild(b2);
-document.getElementById('notaTexto').focus();
+if (notaModoEdicao === 'texto') document.getElementById('notaTexto').focus();
+}
+// Troca entre "Texto" e "Lista de tarefas" na janela, levando o que já foi escrito
+function trocarModoNota(modo, inicio) {
+const caixaTexto = document.getElementById('notaTexto');
+if (!caixaTexto) return;
+if (!inicio && modo !== notaModoEdicao) {
+if (modo === 'lista') {
+const linhas = caixaTexto.value.split(/\n/).map(l => l.replace(/^\s*[-*•]\s*(\[[ xX]\]\s*)?/, '').trim()).filter(Boolean);
+if (linhas.length > 1 && !document.getElementById('notaTitulo').value.trim()) document.getElementById('notaTitulo').value = linhas.shift();
+document.getElementById('notaItens').innerHTML = '';
+linhas.forEach(l => adicionarItemEdicao(l, false, null, true));
+} else {
+const t = document.getElementById('notaTitulo').value.trim();
+caixaTexto.value = [t].concat(itensDaEdicao().filter(x => x.txt).map(x => x.txt)).filter(Boolean).join('\n');
+previaNota();
+}
+}
+notaModoEdicao = modo;
+document.getElementById('ntCampoTexto').style.display = modo === 'texto' ? '' : 'none';
+document.getElementById('ntCampoLista').style.display = modo === 'lista' ? '' : 'none';
+document.getElementById('ntModoTexto').classList.toggle('ativa', modo === 'texto');
+document.getElementById('ntModoLista').classList.toggle('ativa', modo === 'lista');
+if (modo === 'lista') {
+if (!document.querySelector('#notaItens .nt-ed-it')) adicionarItemEdicao('', false, null, true);
+if (!inicio) { const ins = document.querySelectorAll('#notaItens input'); ins[ins.length - 1].focus(); }
+} else if (!inicio) caixaTexto.focus();
+}
+function adicionarItemEdicao(txt, ok, depoisDe, semFoco) {
+const box = document.getElementById('notaItens');
+if (!box) return;
+const lin = document.createElement('div');
+lin.className = 'nt-ed-it' + (ok ? ' ok' : '');
+const ck = document.createElement('button'); ck.type = 'button'; ck.className = 'nt-ck'; ck.textContent = '✓'; ck.title = 'Marcar';
+ck.onclick = () => lin.classList.toggle('ok');
+const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Item'; inp.value = txt || '';
+inp.onkeydown = (e) => {
+if (e.key === 'Enter') { e.preventDefault(); adicionarItemEdicao('', false, lin); }
+else if (e.key === 'Backspace' && !inp.value && box.children.length > 1) {
+e.preventDefault();
+const ant = lin.previousElementSibling || lin.nextElementSibling;
+lin.remove();
+if (ant) ant.querySelector('input').focus();
+}
+};
+const x = document.createElement('button'); x.type = 'button'; x.className = 'nt-ed-x'; x.textContent = '×'; x.title = 'Remover item';
+x.onclick = () => { lin.remove(); if (!box.children.length) adicionarItemEdicao(''); };
+lin.appendChild(ck); lin.appendChild(inp); lin.appendChild(x);
+if (depoisDe && depoisDe.parentNode === box) box.insertBefore(lin, depoisDe.nextSibling); else box.appendChild(lin);
+if (!semFoco) inp.focus();
+}
+function itensDaEdicao() {
+return Array.from(document.querySelectorAll('#notaItens .nt-ed-it')).map(l => ({ txt: l.querySelector('input').value.trim(), ok: l.classList.contains('ok') }));
 }
 function previaNota() {
 const el = document.getElementById('notaPrevia');

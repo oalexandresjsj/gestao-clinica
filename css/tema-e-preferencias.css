@@ -35,8 +35,12 @@ html[data-tema="escuro"] .ag-slot, html[data-tema="escuro"] .ag-dia { border-col
 html[data-tema="escuro"] .toast { background: #2A3342; color: #fff; }
 html[data-tema="escuro"] .ag-dia.hoje.ativo .d { color: #fff; }
 html[data-tema="escuro"] .nt-cab h2, html[data-tema="escuro"] .nt-cab h1 { color: var(--text); }
-html[data-tema="escuro"] .nt-novo, html[data-tema="escuro"] .nt-vazio, html[data-tema="escuro"] .nt-mes { color: var(--muted); }
-html[data-tema="escuro"] .nt-novo-ico { background: #323B48; }
+html[data-tema="escuro"] .nt-vazio, html[data-tema="escuro"] .nt-mes, html[data-tema="escuro"] .nt-mes button { color: var(--muted); }
+html[data-tema="escuro"] .nt-tabs, html[data-tema="escuro"] .nt-modo { background: rgba(255,255,255,.07); }
+html[data-tema="escuro"] :is(.nt-tabs, .nt-modo) button.ativa { background: #323B48; color: var(--text); }
+html[data-tema="escuro"] .nt-bola { background: #E6E9EF; color: #111827; }
+html[data-tema="escuro"] .nt-bola.claro { background: rgba(255,255,255,.1); color: var(--text); }
+html[data-tema="escuro"] .nt-add { color: var(--text); }
 html[data-tema="escuro"] .po-et { background: #3C2F1B; color: #F0B766; }
 html[data-tema="escuro"] .po-et.atraso { background: #3A2326; color: #F08A8A; }
 html[data-tema="escuro"] .po-et.retorno { background: #22304A; color: #9DBDEB; }
@@ -156,11 +160,6 @@ body .module-toolbar .toolbar-right #btnNovoRegistro::before { background-image:
 .gc-fin.ok { background: #E1F3EA; color: #1E6B49; }
 .gc-fin.nada { background: transparent; color: #9AA3B2; cursor: default; padding-left: 0; }
 .gc-fin-m { display: none; }
-.nt-it { display: flex; align-items: flex-start; gap: 7px; padding: 2px 0; cursor: pointer; white-space: normal; }
-.nt-ck { flex: none; width: 15px; height: 15px; margin-top: 2px; border: 1.6px solid rgba(31,41,55,.45); border-radius: 4px; background: rgba(255,255,255,.6); padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; color: #fff; }
-.nt-it.ok .nt-ck { background: #2A9D6F; border-color: #2A9D6F; }
-.nt-it.ok span.t { text-decoration: line-through; opacity: .55; }
-.nt-limpar { margin-top: 6px; border: 0; background: transparent; color: rgba(31,41,55,.6); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; padding: 0; }
 #gcEng { margin-left: auto; flex: none; width: 34px; height: 34px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; align-self: center; }
 #gcEng:hover { background: rgba(255,255,255,.22); }
 .sidebar.collapsed #gcEng { display: none; }
