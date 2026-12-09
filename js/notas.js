@@ -1660,6 +1660,6 @@ mostrarToast('Agendamento desfeito.');
 }, () => {});
 }
 function novoRegistroClick() {
-if (abaAtual === 'Notas') editarNota(null); else abrirModal();
+if (abaAtual === 'Notas') editarNota(null); else if (abaAtual === 'Boletos') iniciarNovoBoleto(); else abrirModal();
 }
 const URL_PAGINA_MIC = 'https://oalexandresjsj.github.io/gestao-clinica/microfone.html';

@@ -77,6 +77,47 @@ ${outrosCampos.map(c => criarCampo(c, pre[c])).join('')}
 `;
 adicionarLinhaParcela(pre['Valor'] || '', converterParaISO(pre['Vencimento'] || ''));
 }
+/* botão "+ Novo registro" na aba Boletos: pergunta o paciente e oferece repetir o último boleto */
+function iniciarNovoBoleto() {
+abrirDialogo('Novo boleto', 'Para qual paciente?',
+'<div class="field pac-campo" style="margin-bottom:16px"><input type="text" id="dlgData" class="uppercase-input" placeholder="Digite o nome do paciente" autocomplete="off" autocorrect="off" spellcheck="false" oninput="pacSugMostrar(this, \'\')" onblur="setTimeout(pacSugFechar, 150)"><div class="pac-lista"></div></div>', [
+{ rotulo: 'Cancelar' },
+{ rotulo: 'Continuar', primario: true, acao: escolherTipoNovoBoleto }
+]);
+const campo = document.getElementById('dlgData');
+campo.addEventListener('keydown', e => {
+const aberta = pacSugCaixa(campo).classList.contains('aberta') && pacSug.achados.length;
+if (e.key === 'Enter' && !aberta) { e.preventDefault(); const nome = campo.value; fecharDialogo(); escolherTipoNovoBoleto(nome); }
+else pacSugTecla(e);
+});
+campo.focus();
+}
+/* o boleto de vencimento mais distante é o modelo, para o mês seguinte não repetir um já lançado */
+function ultimoBoletoDoPaciente(nome) {
+const chave = chaveNomeBoleto(nome);
+const venc = r => converterParaISO(r['Vencimento']) || '';
+return (dados['Boletos'] || []).filter(r => !igual(r['Status'], 'Cancelado') && chaveNomeBoleto(r['Paciente']) === chave)
+.sort((a, b) => venc(b).localeCompare(venc(a)))[0] || null;
+}
+function escolherTipoNovoBoleto(texto) {
+const nome = String(texto || '').trim().toUpperCase();
+if (!nome) { mostrarToast('Digite o nome do paciente.'); iniciarNovoBoleto(); return; }
+const criarNovo = () => abrirModal(null, { 'Paciente': nome });
+const ultimo = ultimoBoletoDoPaciente(nome);
+if (!ultimo) { criarNovo(); return; }
+const venc = converterParaISO(ultimo['Vencimento']) || '';
+const proximo = somarUmMesISO(venc);
+const valor = ultimo['Valor'] ? formatarMoeda(parseNumero(ultimo['Valor'])) : 'sem valor';
+abrirDialogo(nome, 'Último boleto: ' + valor + (venc ? ', vencimento ' + formatarData(venc) : ', sem vencimento') + '.' +
+(proximo ? ' Repetir cria o próximo com vencimento em ' + formatarData(proximo) + '.' : ''), '', [
+{ rotulo: 'Cancelar' },
+{ rotulo: 'Criar um novo', acao: criarNovo },
+{ rotulo: 'Repetir o último', primario: true, acao: () => abrirModal(null, {
+'Paciente': ultimo['Paciente'], 'Valor': ultimo['Valor'], 'Vencimento': proximo,
+'Status': 'Pendente', 'Observações': ultimo['Observações'] || ''
+}) }
+]);
+}
 function somarUmMesISO(iso) {
 if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
 const [ano, mes, dia] = iso.split('-').map(Number);
