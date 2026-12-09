@@ -220,6 +220,15 @@ function ntPodeEditar(r) {
   if (r['Equipe'] === 'editar') return true;
   return ntEhLista(r);
 }
+// Marca "resolvida" só visual, para o administrador acompanhar notas de outras pessoas. Fica neste navegador (localStorage), nunca vai ao banco.
+function ntChaveResolvidas() { return 'gcNotasResolvidas:' + ntEu(); }
+function ntLerResolvidas() { try { return JSON.parse(localStorage.getItem(ntChaveResolvidas()) || '[]'); } catch (e) { return []; } }
+function ntResolvidaLocal(id) { return ntLerResolvidas().includes(String(id)); }
+function ntMarcarResolvidaLocal(id, marcar) {
+  const lista = ntLerResolvidas().filter(x => x !== String(id));
+  if (marcar) lista.push(String(id));
+  try { localStorage.setItem(ntChaveResolvidas(), JSON.stringify(lista)); } catch (e) { mostrarToast('Não consegui guardar a marca neste aparelho.'); }
+}
 // Só leitura: a tela inteira (permissão da aba) ou só esta nota (compartilhada para ver)
 function ntSoVer() {
   if (document.body.classList.contains('gc-ro')) return true;
@@ -560,7 +569,8 @@ function ntRenderItens() {
   el.innerHTML = lista.map(r => {
     const id = escaparAtributo(r.ID);
     const sel = NT.ed && String(NT.ed.id) === String(r.ID);
-    const feita = ntFeita(r);
+    const resolvida = NT.area === 'equipe' && !ntPodeEditar(r) && ntResolvidaLocal(r.ID);   // marca só deste navegador
+    const feita = ntFeita(r) || resolvida;
     const d = converterParaISO(r['Data']);
     const chips = [];
     if (d) chips.push('<span class="nt2-chip' + (!feita && d < hoje ? ' atraso' : '') + '">' + ICONE_NOTA.relogio + escaparHTML(rotuloDataNota(r)) + '</span>');
@@ -1390,7 +1400,13 @@ function ntAlternarFeita(id) {
   }
   // Nota que não está aberta: confere a permissão antes de gravar o status
   const reg0 = ntPorId(id);
-  if (document.body.classList.contains('gc-ro') || (reg0 && !ntPodeEditar(reg0))) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (document.body.classList.contains('gc-ro')) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (reg0 && NT.area === 'equipe' && !ntPodeEditar(reg0)) {   // nota de outra pessoa: marca só visual, neste navegador (não grava no banco)
+    ntMarcarResolvidaLocal(id, !ntResolvidaLocal(id));
+    ntRenderItens();
+    return;
+  }
+  if (reg0 && !ntPodeEditar(reg0)) { mostrarToast('Você só pode ver as notas.'); return; }
   alternarNotaFeita(id);
 }
 async function ntMoverLixeira() {
