@@ -518,12 +518,11 @@ function ntRenderLado() {
     (ntEhAdmin() ? '<div class="nt2-sub-tit">Notas da equipe</div><nav class="nt2-filtros">' + [['sozinho', 'Só deles'], ['entre', 'Entre usuários']].map(([k, rot]) =>
       '<button type="button" class="' + (NT.area === 'equipe' && NT.sub === k ? 'ativo' : '') + '" title="' + (k === 'sozinho' ? 'O que cada usuário escreveu para si, sem marcar ninguém' : 'Notas e tarefas de um usuário para outro') + '" onclick="ntAbrirEquipe(\'' + k + '\')"><span>' + rot + '</span><b>' + ntNotasEquipe(k, '').length + '</b></button>'
     ).join('') + '</nav>' : '') +
-    (colegas.length ? '<div class="nt2-sub-tit">Por pessoa</div><nav class="nt2-filtros nt2-pessoas">' + colegas.map(c => {
+    (colegas.length ? '<div class="nt2-sub-tit">Por pessoa</div><select class="nt2-pessoa-sel" title="Ver as notas de um colega" onchange="if(this.value)ntAbrirPessoa(this.value)"><option value="">Escolher colega…</option>' + colegas.map(c => {
       const r = ntResumoPessoa(c.id);
-      const ativo = NT.area === 'pessoa' && String(NT.pessoa) === String(c.id);
-      const dica = 'Enviei ' + r.enviadas + ' · Recebi ' + r.recebidas + (r.tarefas ? ' · ' + r.tarefas + ' tarefa(s) em aberto' : '');
-      return '<button type="button" class="' + (ativo ? 'ativo' : '') + '" title="' + escaparAtributo(dica) + '" onclick="ntAbrirPessoa(\'' + escaparAtributo(c.id) + '\')"><span>' + escaparHTML(c.nome || 'Colega') + '</span><b>' + r.total + '</b></button>';
-    }).join('') + '</nav>' : '');
+      const sel = NT.area === 'pessoa' && String(NT.pessoa) === String(c.id);
+      return '<option value="' + escaparAtributo(c.id) + '"' + (sel ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + ' (' + r.total + ')</option>';
+    }).join('') + '</select>' : '');
 }
 function ntFiltrar(k) { NT.filtro = k; ntRenderLado(); ntRenderItens(); }
 function ntTrocarArea(k) {

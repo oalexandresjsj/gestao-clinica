@@ -14,6 +14,13 @@
 .nt2-sub-tit { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 6px 10px 0; }
 .nt2-nova-pessoa { border: 1px solid var(--border); background: var(--white); color: var(--blue-dark); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .nt2-nova-pessoa:hover { border-color: var(--blue); }
+.nt2-pessoa-sel { border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text); font: inherit; font-size: 13px; padding: 7px 10px; min-width: 200px; }
+/* barra de cima (computador): tudo numa faixa e a lista usa a tela toda */
+.nt2 { grid-template-columns: minmax(0, 1fr); }
+.nt2-lado { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
+.nt2-lado .nt2-filtros { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.nt2-lado .nt2-filtros button { white-space: nowrap; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; background: var(--white); }
+.nt2-lado .nt2-sub-tit { padding: 0; }
 
 /* lista */
 .nt2-lista { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
