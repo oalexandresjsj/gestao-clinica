@@ -170,11 +170,13 @@ return '<div class="keep-ag atencao" onclick="event.stopPropagation()">' + aviso
 }
 /* ===================== NOTAS — tela nova (barra lateral, lista e editor) ===================== */
 // Estado da tela. A nota aberta no editor fica em NT.ed (ver ntAbrir).
-const NT = { filtro: 'todas', ed: null, recuperou: false, tDash: null };
+const NT = { area: 'minhas', filtro: 'todas', ed: null, recuperou: false, tDash: null };   // area: minhas | compartilhadas | tarefas
 const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
 const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
 const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
 const NT_FILTROS = [['todas', 'Todas as notas'], ['hoje', 'Para hoje'], ['feitas', 'Concluídas'], ['lixeira', 'Lixeira']];
+const NT_AREAS = [['minhas', 'Minhas notas'], ['compartilhadas', 'Compartilhadas comigo'], ['tarefas', 'Minhas tarefas']];
+const NT_SITUACOES = { pendente: 'Pendente', andamento: 'Em andamento', concluida: 'Concluída' };
 // Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica amarela.
 const NT_CORES = [['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
 const NT_COR_PADRAO = NT_CORES[0][0];
@@ -193,7 +195,43 @@ function ntApagada(r) { return !!r['Excluída em']; }
 function ntArquivada(r) { return !!r['Arquivada em']; }
 function ntFeita(r) { return igual(r['Status'], 'Feita'); }
 function ntPorId(id) { return (dados['Notas'] || []).find(r => String(r.ID) === String(id)) || null; }
-function ntSoVer() { return document.body.classList.contains('gc-ro'); }
+// Quem está logado (id da tabela perfis, igual ao id do usuário no Supabase)
+function ntEu() { return String((window.gcPerfil && window.gcPerfil.id) || ''); }
+// Nota minha: criada por mim (notas antigas sem autor também contam como minhas)
+function ntMinha(r) { return !r['Criado por'] || String(r['Criado por']) === ntEu(); }
+// Pode alterar a nota? Dono, equipe com "editar" ou compartilhamento com "editar"
+function ntPodeEditar(r) {
+  if (!r) return true;
+  if (ntMinha(r)) return true;
+  if (r['Equipe'] === 'editar') return true;
+  return (dados['_compartilhamentos'] || []).some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === ntEu() && c.pode_editar);
+}
+// Só leitura: a tela inteira (permissão da aba) ou só esta nota (compartilhada para ver)
+function ntSoVer() {
+  if (document.body.classList.contains('gc-ro')) return true;
+  const ed = NT.ed;
+  if (!ed || ed.novo) return false;
+  const reg = ntPorId(ed.id);
+  return !!reg && !ntPodeEditar(reg);
+}
+function ntNomeColega(id) {
+  const c = (dados['_colegas'] || []).find(x => String(x.id) === String(id));
+  return c && c.nome ? c.nome : 'Colega';
+}
+// Tarefas atribuídas a mim, com a nota correspondente (sem notas apagadas nem arquivadas)
+function ntTarefasMinhas() {
+  const eu = ntEu();
+  return (dados['_tarefas'] || [])
+    .filter(t => String(t.responsavel_id) === eu)
+    .map(t => ({ t: t, reg: ntPorId(t.nota_id) }))
+    .filter(x => x.reg && !ntApagada(x.reg) && !ntArquivada(x.reg))
+    .sort((a, b) => {
+      const fa = a.t.situacao === 'concluida' ? 1 : 0, fb = b.t.situacao === 'concluida' ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+      const pa = a.t.prazo || '9999', pb = b.t.prazo || '9999';
+      return pa < pb ? -1 : pa > pb ? 1 : 0;
+    });
+}
 
 // ---------- texto: título, resumo e Markdown simples ----------
 function ntTextoPuro(md) {
@@ -366,7 +404,13 @@ function renderizarNotas() {
 }
 function ntContar(filtro) {
   const hoje = dataHojeISO();
-  return (dados['Notas'] || []).filter(r => ntPassaFiltro(r, filtro, hoje)).length;
+  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntPassaFiltro(r, filtro, hoje)).length;
+}
+function ntContarArea(area) {
+  const hoje = dataHojeISO();
+  if (area === 'tarefas') return ntTarefasMinhas().filter(x => x.t.situacao !== 'concluida').length;
+  if (area === 'compartilhadas') return (dados['Notas'] || []).filter(r => !ntMinha(r) && ntPassaFiltro(r, 'todas', hoje)).length;
+  return ntContar('todas');
 }
 function ntPassaFiltro(r, filtro, hoje) {
   if (filtro === 'lixeira') return ntApagada(r);
@@ -385,17 +429,30 @@ function ntRenderLado() {
   if (!el) return;
   el.innerHTML =
     '<button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button>' +
-    '<nav class="nt2-filtros">' + NT_FILTROS.map(([k, rot]) =>
+    '<nav class="nt2-filtros nt2-areas">' + NT_AREAS.map(([k, rot]) =>
+      '<button type="button" class="' + (NT.area === k ? 'ativo' : '') + '" onclick="ntTrocarArea(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContarArea(k) + '</b></button>'
+    ).join('') + '</nav>' +
+    (NT.area === 'minhas' ? '<nav class="nt2-filtros">' + NT_FILTROS.map(([k, rot]) =>
       '<button type="button" class="' + (NT.filtro === k ? 'ativo' : '') + '" onclick="ntFiltrar(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContar(k) + '</b></button>'
-    ).join('') + '</nav>';
+    ).join('') + '</nav>' : '');
 }
 function ntFiltrar(k) { NT.filtro = k; ntRenderLado(); ntRenderItens(); }
+function ntTrocarArea(k) {
+  if (NT.area === k) return;
+  NT.area = k;
+  if (k !== 'minhas' && NT.filtro === 'lixeira') NT.filtro = 'todas';
+  ntRenderLado(); ntRenderItens();
+}
 function ntListaFiltrada() {
   const hoje = dataHojeISO();
   const busca = pacNormaliza((ntEl('searchInput') || {}).value || '');
   const quando = (r) => String(r['Atualizado em'] || r['Criado em'] || '9999');   // recém-criada (ainda sem data do banco) fica no topo
+  const compartilhadas = NT.area === 'compartilhadas';
   return (dados['Notas'] || [])
-    .filter(r => ntPassaFiltro(r, NT.filtro, hoje) && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
+    .filter(r => (compartilhadas
+        ? !ntMinha(r) && ntPassaFiltro(r, 'todas', hoje)
+        : ntMinha(r) && ntPassaFiltro(r, NT.filtro, hoje))
+      && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
     .sort((a, b) => {
       if (NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
       return quando(b).localeCompare(quando(a));
@@ -404,9 +461,10 @@ function ntListaFiltrada() {
 function ntRenderItens() {
   const el = ntEl('ntItens');
   if (!el) return;
-  const lista = ntListaFiltrada();
-  const rot = (NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '';
   const cab = ntEl('ntListaCab');
+  if (NT.area === 'tarefas') { ntRenderTarefas(el, cab); return; }
+  const lista = ntListaFiltrada();
+  const rot = NT.area === 'compartilhadas' ? 'Compartilhadas comigo' : ((NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '');
   if (cab) cab.innerHTML = '<b>' + rot + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>';
   const lix = NT.filtro === 'lixeira';
   const hoje = dataHojeISO();
@@ -422,6 +480,10 @@ function ntRenderItens() {
     const ag = String(r['Agendamento'] || '');
     if (ESTADOS_NOTA_PENDENTE.includes(ag)) chips.push('<span class="nt2-chip atraso">' + escaparHTML(ag) + '</span>');
     else if (ag) chips.push('<span class="nt2-chip ok">' + escaparHTML(ag) + '</span>');
+    if (!ntMinha(r)) {
+      chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(r['Criado por'])) + '</span>');
+      chips.push('<span class="nt2-chip">' + (ntPodeEditar(r) ? 'Pode editar' : 'Só ver') + '</span>');
+    } else if (r['Equipe']) chips.push('<span class="nt2-chip">Equipe: ' + (r['Equipe'] === 'editar' ? 'pode editar' : 'só ver') + '</span>');
     if (ntLerRascunho(r.ID)) chips.push('<span class="nt2-chip rasc" title="Há alterações guardadas só neste aparelho">rascunho</span>');
     const acoes = lix
       ? '<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
@@ -436,6 +498,27 @@ function ntRenderItens() {
         acoes +
       '</div></div>';
   }).join('') || '<div class="nt2-vazio">' + (pacNormaliza((ntEl('searchInput') || {}).value || '') ? 'Nenhuma nota encontrada.' : (lix ? 'A lixeira está vazia.' : 'Nenhuma nota por aqui.')) + '</div>';
+}
+
+// Área "Minhas tarefas": tarefas atribuídas a mim (criar e mudar situação entram na Etapa 4)
+function ntRenderTarefas(el, cab) {
+  const lista = ntTarefasMinhas();
+  if (cab) cab.innerHTML = '<b>Minhas tarefas</b><span>' + lista.length + (lista.length === 1 ? ' tarefa' : ' tarefas') + '</span>';
+  const hoje = dataHojeISO();
+  el.innerHTML = lista.map(x => {
+    const t = x.t, r = x.reg, id = escaparAtributo(r.ID);
+    const sit = t.situacao || 'pendente';
+    const chips = ['<span class="nt2-chip' + (sit === 'concluida' ? ' ok' : '') + '">' + escaparHTML(NT_SITUACOES[sit] || 'Pendente') + '</span>'];
+    if (t.prazo) chips.push('<span class="nt2-chip' + (sit !== 'concluida' && t.prazo < hoje ? ' atraso' : '') + '">' + ICONE_NOTA.relogio + 'Prazo ' + escaparHTML(String(t.prazo).split('-').reverse().join('/')) + '</span>');
+    chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(t.atribuida_por)) + '</span>');
+    const obs = String(t.observacoes || '').trim();
+    return '<div class="nt2-item nt2-cor' + (sit === 'concluida' ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
+      '<div class="nt2-item-txt">' +
+        '<div class="nt2-item-topo"><span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span></div>' +
+        (obs ? '<div class="nt2-item-res">' + escaparHTML(obs) + '</div>' : '') +
+        '<div class="nt2-item-chips">' + chips.join('') + '</div>' +
+      '</div></div>';
+  }).join('') || '<div class="nt2-vazio">Nenhuma tarefa atribuída a você.</div>';
 }
 
 // ---------- criação rápida (mantém o agendamento por texto) ----------
@@ -480,7 +563,11 @@ function ntTrocarPara(ed) {
 }
 function ntNova() {
   if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
-  if (NT.filtro === 'lixeira' || NT.filtro === 'feitas') { NT.filtro = 'todas'; ntRenderLado(); }
+  if (NT.area !== 'minhas' || NT.filtro === 'lixeira' || NT.filtro === 'feitas') {   // a nota nova aparece em "Minhas notas"
+    NT.area = 'minhas';
+    if (NT.filtro === 'lixeira' || NT.filtro === 'feitas') NT.filtro = 'todas';
+    ntRenderLado();
+  }
   const ed = ntCriarEd(crypto.randomUUID(), true, null);
   ntTrocarPara(ed);
   const t = ntEl('ntTitulo'); if (t) t.focus();

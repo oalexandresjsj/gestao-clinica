@@ -1,6 +1,6 @@
 /* ===== Sincronização entre aparelhos (Supabase Realtime) ===== */
 (function(){
-  var TAB = ['pacientes','agenda','boletos','pos_operatorio','laboratorio','orcamentos','indicacoes','rotina','notas','checklist','laboratorios_contatos'];
+  var TAB = ['pacientes','agenda','boletos','pos_operatorio','laboratorio','orcamentos','indicacoes','rotina','notas','checklist','laboratorios_contatos','notas_tarefas','notas_compartilhamentos'];
   var timer = null, quer = false, ultimaCarga = Date.now(), tEvento = 0, canalOk = false;
 
   /* registra quando o app recarregou os dados (por qualquer motivo) */
