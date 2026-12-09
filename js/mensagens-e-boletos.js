@@ -35,8 +35,13 @@ return abertura + ' Sabemos que imprevistos acontecem, por isso estamos entrando
 'Gostaríamos muito de ajudar a regularizar essa pendência. ' + c.senhor + ' consegue nos informar quando poderá realizar o pagamento? ' +
 'Se for mais fácil, podemos enviar a segunda via ou combinar outra forma de pagamento. Agradecemos a atenção!' + fecho;
 }
+/* mesma regra do perfil do paciente: acentos, maiúsculas e espaços sobrando não separam os boletos */
+function chaveNomeBoleto(nome) {
+return String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+}
 function atrasadosDoPaciente(nome) {
-return (dados['Boletos'] || []).filter(r => boletoAtrasado(r) && igual(r['Paciente'], nome))
+const chave = chaveNomeBoleto(nome);
+return (dados['Boletos'] || []).filter(r => boletoAtrasado(r) && chaveNomeBoleto(r['Paciente']) === chave)
 .sort((a, b) => (converterParaISO(a['Vencimento']) || '9999').localeCompare(converterParaISO(b['Vencimento']) || '9999'));
 }
 function mensagemBoletosPaciente(lista) {
@@ -156,7 +161,7 @@ if (f.tipo === 'todos') lista = todos;
 else if (f.tipo === 'atrasados') lista = todos.filter(boletoAtrasado);
 else if (f.tipo === 'vencer') lista = todos.filter(r => boletoEmAberto(r) && !boletoAtrasado(r));
 else if (f.tipo === 'pagos') lista = todos.filter(r => igual(r['Status'], 'Pago'));
-else if (f.tipo === 'paciente') lista = todos.filter(r => atrasadoNaJanela(r) && igual(r['Paciente'], f.valor));
+else if (f.tipo === 'paciente') lista = todos.filter(r => atrasadoNaJanela(r) && chaveNomeBoleto(r['Paciente']) === chaveNomeBoleto(f.valor));
 return lista.sort((a, b) => (converterParaISO(a['Vencimento']) || '9999').localeCompare(converterParaISO(b['Vencimento']) || '9999'));
 }
 function abrirPopupBoleto(tipo, valor) {
@@ -260,7 +265,7 @@ const porPac = {};
 atrasados.filter(atrasadoNaJanela).forEach(r => {
 const nome = String(r['Paciente'] || '').trim();
 if (!nome) return;
-const chave = nome.toLowerCase();
+const chave = chaveNomeBoleto(nome);
 const venc = converterParaISO(r['Vencimento']);
 if (!porPac[chave]) porPac[chave] = { nome, qtd: 0, soma: 0, primeiro: venc, ultimo: venc };
 const p = porPac[chave];
