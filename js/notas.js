@@ -399,6 +399,7 @@ window.gcNotasEco = function (ev) {
   if (ntEcos[id] !== undefined && Number(ntEcos[id]) === Number(ev.new.versao)) { delete ntEcos[id]; return true; }
   return false;
 };
+window.addEventListener('resize', () => { if (NT.ed) ntDesenharCaixas(); });
 window.gcNotasOcupado = function () {
   const ed = NT.ed;
   if (!ed) return false;
@@ -613,7 +614,7 @@ function ntAbrir(id) {
     if (Number(rasc.base) === ed.base) { ed.campos = Object.assign({}, ed.campos, rasc.campos); ed.sujo = true; }   // continua de onde parou
     else ed.conflito = { tipo: 'rascunho', remoto: reg, meu: rasc.campos };
   } else if (rasc) ntLimparRascunho(id);
-  ed.modo = String(ed.campos['Nota']).trim() && !ed.sujo ? 'ler' : 'editar';
+  ed.modo = 'editar';   // clicar na nota já abre para editar (quem só vê cai em leitura, em ntMontarEditor)
   ntTrocarPara(ed);
   if (ed.sujo) ntAgendarSalvar(ed, 300);
 }
@@ -668,7 +669,11 @@ function ntMontarEditor(ed) {
         '<span class="sep"></span>' + btn('link', '🔗', 'Link (Ctrl+K)') +
         '<button type="button" class="nt2-modo" id="ntBtnModo" onclick="ntModo(NT.ed && NT.ed.modo === \'ler\' ? \'editar\' : \'ler\', true)"></button>' +
       '</div>') +
-      '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntAutoCaixa(this); ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
+      '<div class="nt2-tw" id="ntTw">' +
+        '<div class="nt2-mir nt2-texto" id="ntMir" aria-hidden="true"></div>' +
+        '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntAutoCaixa(this); ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
+        '<div class="nt2-ov" id="ntOv"></div>' +
+      '</div>' +
       '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
     '</div>';
   ntEl('ntTitulo').value = ed.campos['Título'];
@@ -848,14 +853,14 @@ function ntModo(modo, foco) {
   const ro = ntSoVer() || !!(ntPorId(ed.id) && ntApagada(ntPorId(ed.id)));
   if (ro) modo = 'ler';
   ed.modo = modo;
-  const ta = ntEl('ntTexto'), ler = ntEl('ntLer'), b = ntEl('ntBtnModo'), barra = ntEl('ntBarra');
-  if (!ta || !ler) return;
+  const ta = ntEl('ntTexto'), ler = ntEl('ntLer'), tw = ntEl('ntTw'), b = ntEl('ntBtnModo'), barra = ntEl('ntBarra');
+  if (!ta || !ler || !tw) return;
   if (modo === 'ler') {
     ler.innerHTML = ntMarkdown(ta.value) || '<p class="nt2-ler-vazio">' + (ro ? 'Sem conteúdo.' : 'Sem conteúdo. Toque para escrever.') + '</p>';
-    ler.style.display = ''; ta.style.display = 'none';
+    ler.style.display = ''; tw.style.display = 'none';
     if (barra) barra.classList.add('lendo');
   } else {
-    ler.style.display = 'none'; ta.style.display = '';
+    ler.style.display = 'none'; tw.style.display = '';
     if (barra) barra.classList.remove('lendo');
     ntAjustarAltura();
     if (foco) ta.focus();
@@ -884,10 +889,46 @@ function ntAlternarTarefa(i) {
   ntDigitou(true);
 }
 function ntAjustarAltura() {
-  const ta = ntEl('ntTexto');
-  if (!ta || ta.style.display === 'none') return;
+  const ta = ntEl('ntTexto'), tw = ntEl('ntTw');
+  if (!ta || !tw || tw.style.display === 'none') return;
   ta.style.height = 'auto';
   ta.style.height = Math.max(ta.scrollHeight + 2, 220) + 'px';
+  ntDesenharCaixas();
+}
+// Por cima da caixa de texto aparecem, em cada linha de tarefa, uma caixa de verdade e um × para apagar.
+// O texto é repetido por trás (ntMir) com a mesma largura, então as caixas ficam na posição certa.
+function ntDesenharCaixas() {
+  const ta = ntEl('ntTexto'), mir = ntEl('ntMir'), ov = ntEl('ntOv'), tw = ntEl('ntTw');
+  if (!ta || !mir || !ov || !tw) return;
+  mir.innerHTML = ta.value.split('\n').map((l, i) => {
+    const m = /^(\s*)([☐☑])/.exec(l);
+    return m ? escaparHTML(m[1]) + '<span class="nt2-mk" data-linha="' + i + '" data-ok="' + (m[2] === '☑' ? '1' : '') + '">' + m[2] + '</span>' + escaparHTML(l.slice(m[0].length))
+      : escaparHTML(l);
+  }).join('\n') + '​';
+  let h = '';
+  mir.querySelectorAll('.nt2-mk').forEach(s => {
+    const i = Number(s.dataset.linha), ok = !!s.dataset.ok;
+    const meio = s.offsetTop + s.offsetHeight / 2;
+    h += '<button type="button" class="nt2-ck' + (ok ? ' ok' : '') + '" style="left:' + (s.offsetLeft + s.offsetWidth / 2 - 10) + 'px;top:' + (meio - 10) + 'px" title="' + (ok ? 'Desmarcar' : 'Marcar') + '" onclick="ntAlternarTarefa(' + i + ')">' + (ok ? '✓' : '') + '</button>' +
+      '<button type="button" class="nt2-xdel" style="left:' + (tw.offsetWidth - 26) + 'px;top:' + (meio - 10) + 'px" title="Apagar esta linha" onclick="ntApagarLinha(' + i + ')">×</button>';
+  });
+  ov.innerHTML = h;
+}
+// Apaga uma linha de tarefa inteira (pelo Ctrl+Z ainda dá para desfazer, pois o texto muda pela própria caixa)
+function ntApagarLinha(i) {
+  if (ntSoVer()) return;
+  const ta = ntEl('ntTexto');
+  if (!ta) return;
+  const L = ta.value.split('\n');
+  if (L[i] == null || !ntTarefaLinha(L[i])) return;
+  let ini = 0;
+  for (let k = 0; k < i; k++) ini += L[k].length + 1;
+  let fim = ini + L[i].length + 1;
+  if (i === L.length - 1 && i > 0) { ini -= 1; fim -= 1; }   // última linha: tira também a quebra anterior
+  ta.focus();
+  ta.setRangeText('', ini, Math.min(fim, ta.value.length), 'end');
+  ntDigitou(true);
+  ntAjustarAltura();
 }
 function ntLerCamposTela() {
   return {

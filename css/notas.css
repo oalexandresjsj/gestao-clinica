@@ -97,6 +97,17 @@
 .nt2-ck { flex: none; width: 18px; height: 18px; margin-top: 3px; border: 1.8px solid #A9B0BC; border-radius: 5px; background: transparent; padding: 0; cursor: pointer; font-size: 11px; font-weight: 800; line-height: 1; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .nt2-tarefa.ok .nt2-ck { background: var(--green); border-color: var(--green); }
 .nt2-ed.so-ver .nt2-ck { cursor: default; }
+/* edição: caixa de tarefa de verdade e × por linha (por cima do texto espelhado) */
+.nt2-tw { position: relative; }
+html .nt2-cor .nt2-tw textarea.nt2-texto { color: transparent; caret-color: var(--text); padding-right: 30px; position: relative; }
+.nt2-tw textarea.nt2-texto::selection { background: rgba(37,99,235,.25); }
+.nt2-mir { position: absolute; left: 0; top: 0; right: 0; margin: 0; padding-right: 30px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.nt2-mk { color: transparent; }
+.nt2-ov { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.nt2-ov .nt2-ck, .nt2-ov .nt2-xdel { position: absolute; pointer-events: auto; margin: 0; width: 20px; height: 20px; min-width: 0; min-height: 0; padding: 0; }
+.nt2-ov .nt2-ck.ok { background: var(--green); border-color: var(--green); }
+.nt2-xdel { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.nt2-xdel:hover { color: #B91C1C; }
 .nt2-aviso { font-size: 12.5px; color: #8A4310; background: rgba(242,107,29,.1); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
 .nt2-conflito { background: rgba(242,107,29,.1); border: 1px solid rgba(242,107,29,.4); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
 .nt2-conflito p { margin: 0 0 6px; font-weight: 600; }
