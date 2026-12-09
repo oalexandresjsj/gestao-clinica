@@ -493,6 +493,7 @@ function ntRenderItens() {
       chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(r['Criado por'])) + '</span>');
       chips.push('<span class="nt2-chip">' + (ntPodeEditar(r) ? 'Pode editar' : 'Só ver') + '</span>');
     } else if (r['Equipe']) chips.push('<span class="nt2-chip">Equipe: ' + (r['Equipe'] === 'editar' ? 'pode editar' : 'só ver') + '</span>');
+    if (ntMinha(r)) { const cc = ntChipCompart(r.ID); if (cc) chips.push(cc); }
     if (ntLerRascunho(r.ID)) chips.push('<span class="nt2-chip rasc" title="Há alterações guardadas só neste aparelho">rascunho</span>');
     const acoes = lix && ntPodeEditar(r)
       ?'<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
@@ -628,6 +629,7 @@ function ntMontarEditor(ed) {
       '</div>' +
       '<div id="ntConflito"></div>' +
       (lix ? '<div class="nt2-aviso">Esta nota está na lixeira. Restaure para editar.</div>' : '') +
+      '<div id="ntResumo"></div>' +
       '<div id="ntCompart"></div>' +
       '<div id="ntAgenda"></div>' +
       '<input type="text" id="ntTitulo" class="nt2-titulo" maxlength="200" placeholder="Título" autocomplete="off"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou()" onblur="ntSalvar()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ntModo(\'editar\', true);}">' +
@@ -664,9 +666,42 @@ function ntAtualizarExtras(ed) {
   const reg = ntPorId(ed.id);
   const ag = ntEl('ntAgenda');
   if (ag) ag.innerHTML = reg ? htmlAgendamentoNota(reg, escaparAtributo(reg.ID)) : '';
+  const rs = ntEl('ntResumo');
+  if (rs) rs.innerHTML = ntHtmlResumoCompart(reg);
   const ds = ntEl('ntDatas');
   if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Atualizado em'] ? ' · editada ' + ntQuando(reg['Atualizado em']) : '') : (ed.novo ? 'Nota nova' : '');
   ntPintarJanela(ed);
+}
+// ---------- resumo: com quem a nota foi compartilhada e status da tarefa (só para o dono) ----------
+function ntDadosCompart(id) {
+  return {
+    comp: (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) === String(id)),
+    tar: (dados['_tarefas'] || []).find(t => String(t.nota_id) === String(id)) || null
+  };
+}
+function ntHtmlResumoCompart(reg) {
+  if (!reg || !ntMinha(reg) || ntApagada(reg)) return '';
+  const { comp, tar } = ntDadosCompart(reg.ID);
+  if (!comp.length && !tar) return '<div class="nt2-resumo">Não compartilhada. Use o botão Compartilhar para enviar a um colega.</div>';
+  const partes = [];
+  if (comp.length) partes.push('<span>Compartilhada com: ' + comp.map(c => escaparHTML(ntNomeColega(c.usuario_id)) + (c.pode_editar ? ' (pode editar)' : ' (pode ver)')).join(', ') + '</span>');
+  if (tar) {
+    const sit = tar.situacao || 'pendente';
+    partes.push('<span>Tarefa para ' + escaparHTML(ntNomeColega(tar.responsavel_id)) + ': ' + escaparHTML(NT_SITUACOES[sit] || 'Pendente') +
+      (tar.prazo ? ' · prazo ' + escaparHTML(String(tar.prazo).split('-').reverse().join('/')) : '') + '</span>');
+  }
+  return '<div class="nt2-resumo">' + partes.join('<br>') + '</div>';
+}
+// Selo do cartão na lista (só para o dono)
+function ntChipCompart(id) {
+  const { comp, tar } = ntDadosCompart(id);
+  let h = '';
+  if (comp.length) h += '<span class="nt2-chip">Para ' + (comp.length > 1 ? comp.length + ' pessoas' : '1 pessoa') + '</span>';
+  if (tar) {
+    const sit = tar.situacao || 'pendente';
+    h += '<span class="nt2-chip' + (sit === 'concluida' ? ' ok' : '') + '">Tarefa: ' + escaparHTML(NT_SITUACOES[sit] || 'Pendente') + '</span>';
+  }
+  return h;
 }
 // ---------- compartilhar e atribuir tarefa (só o dono da nota) ----------
 // Abre/fecha o painel dentro da janela. Grava em notas_compartilhamentos e notas_tarefas.
