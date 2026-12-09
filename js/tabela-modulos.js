@@ -286,8 +286,8 @@ botoes += recebido
 : `<button class="icon-btn quick" title="Marcar como Recebido" onclick="executarAlternancia('${aba}', '${id}', 'alternarLab')">✓</button>`;
 botoes += `<button class="icon-btn quick" title="Chamar o laboratório no WhatsApp" onclick="gcLabZap('${id}')">☎</button>`;
 }
-if (abaAtual === 'Pacientes' && !gcSituacaoPessoa(r['Paciente'])) {
-botoes += `<button class="icon-btn quick gc-virarlead" title="Ainda não fechou tratamento: marcar como lead" onclick="virarLead('${id}')">➜</button>`;
+if (abaAtual === 'Pacientes' && gcSituacaoPessoa(r['Paciente']) !== 'lead') {
+botoes += `<button class="icon-btn quick gc-virarlead" title="Transformar em lead (abre o orçamento)" onclick="virarLead('${id}')">➜</button>`;
 }
 if (abaAtual === 'Rotina') {
 const concluido = igual(r['Status'], 'Concluído');

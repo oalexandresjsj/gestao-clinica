@@ -344,10 +344,12 @@ function virarLead(id) {
 const p = (dados['Pacientes'] || []).find(x => String(x.ID) === String(id));
 if (!p) { mostrarToast('Paciente não encontrado.'); return; }
 const nome = p['Paciente'] || 'Este paciente';
-/* não apaga de Pacientes: fica com a marca "lead" e entra em Orçamento em aberto */
-perguntarSimNao('Marcar como lead?', nome + ' ainda não fechou o tratamento? Ele continua em Pacientes com a marca "lead" e entra em Orçamento em aberto para os contatos.', () => {
-gcTornarLead(p['Paciente'], p['Telefone'], '');
-}, null);
+if (gcSituacaoPessoa(nome) === 'lead') { mostrarToast(nome + ' já é lead.'); return; }
+const o = gcMapaSituacao()[gcChaveNome(nome)] || {};
+if (o.trat || o.fechou) { mostrarToast(nome + ' tem boleto, pós-operatório, laboratório ou orçamento fechado: continua como paciente.'); return; }
+/* não apaga de Pacientes: abre a janela de novo orçamento (Lead novo); ao salvar vira lead */
+abrirPagina('Orçamentos');
+abrirModal(null, { 'Paciente': p['Paciente'], 'Telefone': p['Telefone'] || '' });
 }
 function confirmarExclusao(id) {
 if (ehRegistroVirtual(id)) return;
