@@ -594,14 +594,18 @@ function ntRenderItens() {
       : '';
     const check = lix ? '' : '<button type="button" class="nt2-feito' + (feita ? ' ok' : '') + '" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); ntAlternarFeita(\'' + id + '\')">' + (feita ? '✓' : '') + '</button>';
     const corpo = ntCorpo(r).trim();
+    const pend = lix ? 0 : ntFaltaResponder(r);
     return '<div class="nt2-item nt2-cor' + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="if(!event.target.closest(\'a\'))ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
       '<div class="nt2-item-txt">' +
-        '<div class="nt2-item-topo">' + check + '<span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span><span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
+        '<div class="nt2-item-topo">' + check + '<span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span>' +
+          (pend ? '<span class="nt2-pend" title="' + (pend === 1 ? '1 mensagem espera sua resposta' : pend + ' mensagens esperam sua resposta') + '" aria-label="' + pend + ' esperando resposta">' + (pend > 99 ? '99+' : pend) + '</span>' : '') +
+          '<span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
         (corpo ? '<div class="nt2-item-res nt2-ler">' + ntMarkdown(corpo) + '</div>' : '') +
         (chips.length ? '<div class="nt2-item-chips">' + chips.join('') + '</div>' : '') +
         acoes +
       '</div></div>';
   }).join('') || '<div class="nt2-vazio">' + (pacNormaliza((ntEl('searchInput') || {}).value || '') ? 'Nenhuma nota encontrada.' : (lix ? 'A lixeira está vazia.' : 'Nenhuma nota por aqui.')) + '</div>';
+  ntAtualizarBolinhaMenu();
 }
 
 
@@ -772,12 +776,54 @@ function ntAtualizarExtras(ed) {
 // ---------- conversa da nota: a nota é o assunto e as falas vêm abaixo (tabela notas_respostas) ----------
 // Só notas de texto (lista de tarefas não tem conversa). Cada pessoa edita e apaga só a própria fala.
 function ntConversaVale(reg) { return !!reg && !ntEhLista(reg) && !ntApagada(reg) && !String(reg.ID).startsWith('tmp-'); }
-function ntFalas(id) { return ((NT.resp = NT.resp || {})[String(id)]) || []; }
+// As falas de todas as notas ficam em dados['_falas'] (carregadas junto com as notas e atualizadas em tempo real)
+function ntFalas(id) {
+  return (dados['_falas'] || []).filter(f => String(f.nota_id) === String(id))
+    .sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+}
+function ntGuardarFalas(id, falas) {
+  dados['_falas'] = (dados['_falas'] || []).filter(f => String(f.nota_id) !== String(id)).concat(falas);
+}
+// ---------- "falta responder": bolinha vermelha na lista e no menu ----------
+// Regra: a nota fica pendente para mim enquanto a última mensagem da conversa for de outra pessoa.
+// Título ou texto da nota contam como a primeira mensagem do autor (nota vazia não conta); as falas vêm depois.
+// Abrir a nota não tira a bolinha: só responder (ou concluir a nota). O número é quantas mensagens seguidas esperam resposta.
+function ntEnvolvido(r) {
+  if (ntMinha(r) || ntNaCompartilhadas(r)) return true;
+  return (dados['_tarefas'] || []).some(t => String(t.nota_id) === String(r.ID) && String(t.responsavel_id) === ntEu());
+}
+function ntFaltaResponder(r) {
+  const eu = ntEu();
+  if (!r || !eu || ntApagada(r) || ntArquivada(r) || ntFeita(r) || !ntConversaVale(r) || !ntEnvolvido(r)) return 0;
+  const seq = ntFalas(r.ID).map(f => String(f.autor_id));
+  if (String(r['Título'] || '').trim() || String(r['Nota'] || '').trim()) seq.unshift(ntMinha(r) ? eu : String(r['Criado por']));
+  let n = 0;
+  for (let i = seq.length - 1; i >= 0 && seq[i] !== eu; i--) n++;
+  return n;
+}
+// Bolinha no botão "Notas" do menu: quantas notas esperam resposta minha
+function ntAtualizarBolinhaMenu() {
+  const b = document.getElementById('badgeNotas');
+  if (!b) return;
+  const n = (dados['Notas'] || []).reduce((s, r) => s + (ntFaltaResponder(r) ? 1 : 0), 0);
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.style.display = n ? 'inline-flex' : 'none';
+}
+// toda vez que o app recarrega os dados (inclusive em tempo real), a bolinha do menu acompanha
+(function () {
+  const adOrig = window.atualizarDashboard;
+  if (typeof adOrig !== 'function') return;
+  window.atualizarDashboard = function () {
+    const r = adOrig.apply(this, arguments);
+    try { ntAtualizarBolinhaMenu(); } catch (e) { /* a bolinha é só um aviso */ }
+    return r;
+  };
+})();
 async function ntCarregarConversa(id) {
   try {
     const r = await window.gcSb.from('notas_respostas').select('*').eq('nota_id', id).order('criado_em', { ascending: true });
     if (r.error) throw r.error;
-    (NT.resp = NT.resp || {})[String(id)] = r.data || [];
+    ntGuardarFalas(id, r.data || []);
     NT.respErro = false;
   } catch (e) { console.error('Erro ao carregar a conversa', e); NT.respErro = true; }
   if (NT.ed && String(NT.ed.id) === String(id)) ntRenderConversa();
@@ -834,7 +880,7 @@ function ntEditarFala(id) {
 }
 function ntAtualizarFalaLocal(f) {
   const id = String(NT.ed.id);
-  NT.resp[id] = ntFalas(id).map(x => String(x.id) === String(f.id) ? f : x);
+  ntGuardarFalas(id, ntFalas(id).map(x => String(x.id) === String(f.id) ? f : x));
 }
 async function ntEnviarFala() {
   const ed = NT.ed, ta = ntEl('ntCvTexto');
@@ -846,8 +892,9 @@ async function ntEnviarFala() {
   try {
     const r = await window.gcSb.from('notas_respostas').insert({ id: crypto.randomUUID(), nota_id: id, texto: texto, resposta_a: NT.cvResp || null }).select('*').maybeSingle();
     if (r.error) throw r.error;
-    if (r.data) (NT.resp = NT.resp || {})[String(id)] = ntFalas(id).concat([r.data]);
+    if (r.data) ntGuardarFalas(id, ntFalas(id).concat([r.data]));
     NT.cvResp = null;
+    ntRenderItens();   // minha resposta tira a bolinha desta nota
     if (NT.ed && String(NT.ed.id) === String(id)) {
       ta.value = ''; ta.style.height = 'auto';
       ntRenderConversa();
@@ -882,8 +929,9 @@ async function ntApagarFala(fid) {
   try {
     const r = await window.gcSb.from('notas_respostas').delete().eq('id', fid);
     if (r.error) throw r.error;
-    NT.resp[String(ed.id)] = ntFalas(ed.id).filter(x => String(x.id) !== String(fid));
+    ntGuardarFalas(ed.id, ntFalas(ed.id).filter(x => String(x.id) !== String(fid)));
     ntRenderConversa();
+    ntRenderItens();
   } catch (e) {
     console.error('Erro ao apagar a fala', e);
     mostrarToast('Não foi possível apagar a resposta.');
@@ -1365,6 +1413,12 @@ function ntSincronizarEditor() {
   }
   ntAtualizarExtras(ed);
   ntAtualizarBotaoFeita();
+  // conversa aberta: mostra na hora a fala nova de quem está do outro lado (sem atrapalhar uma edição em andamento)
+  if (ntEl('ntCvLista') && !NT.cvEd) {
+    const lista = ntEl('ntCvLista'), fim = lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 40;
+    ntRenderConversa();
+    if (fim) lista.scrollTop = lista.scrollHeight;
+  }
 }
 function ntAtualizarBotaoFeita() {
   const ed = NT.ed, b = ntEl('ntBtnFeita');

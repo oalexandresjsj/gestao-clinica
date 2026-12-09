@@ -46,6 +46,10 @@
 .nt2-item-topo { display: flex; gap: 8px; align-items: flex-start; }
 .nt2-item-tit { flex: 1; min-width: 0; font-weight: 800; font-size: 14.5px; line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
 .nt2-item-hora { flex: none; font-size: 11px; color: var(--muted); margin-top: 2px; }
+/* bolinha vermelha: falta responder (na lista e no botão Notas do menu) */
+.nt2-pend, .nt2-menu-pend { flex: none; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #D93025; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; }
+.nt2-pend { display: inline-flex; margin-top: 1px; }
+.nt2-menu-pend { position: absolute; top: 6px; right: 8px; }
 .nt2-item .nt2-item-res { margin-top: 6px; font-size: 13px; line-height: 1.5; min-height: 0; cursor: pointer; }
 .nt2-item-res .nt2-ck { pointer-events: none; width: 16px; height: 16px; margin-top: 2px; }
 .nt2-item-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

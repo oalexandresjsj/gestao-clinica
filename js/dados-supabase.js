@@ -115,7 +115,12 @@
     const rt = await sb.from('notas_tarefas').select('*').limit(5000);
     const rcp = await sb.from('notas_compartilhamentos').select('*').limit(5000);
     const rcol = await sb.rpc('gc_colegas');
-    if (rt.error || rcp.error || rcol.error) console.warn('Notas por usuário: ' + ((rt.error || rcp.error || rcol.error).message || 'erro'));
+    // Falas das conversas das notas (para a bolinha de "falta responder"); se der erro, mantém as que já estavam na tela
+    const rfa = await sb.from('notas_respostas').select('*').order('criado_em', { ascending: true }).limit(5000);
+    if (rt.error || rcp.error || rcol.error || rfa.error) console.warn('Notas por usuário: ' + ((rt.error || rcp.error || rcol.error || rfa.error).message || 'erro'));
+    let falasAntes = [];
+    try { falasAntes = dados['_falas'] || []; } catch (e) { /* ainda não carregou nada */ }
+    saida['_falas'] = rfa.error ? falasAntes : (rfa.data || []);
     saida['_tarefas'] = rt.data || [];
     saida['_compartilhamentos'] = rcp.data || [];
     saida['_colegas'] = rcol.data || [];
