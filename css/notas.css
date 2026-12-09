@@ -156,3 +156,13 @@ html .nt2-cor :is(.nt2-titulo, .nt2-texto) { background: transparent; color: var
 html .nt2-cor .nt2-meta input { background: var(--white); color: var(--text); border-color: var(--border); color-scheme: light; }
 html .nt2-cor .nt2-barra button:hover { background: rgba(31,41,51,.08); }
 html .nt2-cor .nt2-ler a { color: #1D4ED8; }
+
+/* painel Compartilhar (dentro da janela da nota) */
+.nt2-compart { background: rgba(255,255,255,.5); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+.nt2-cmp-tit { margin: 6px 0 4px; font-weight: 700; font-size: 12.5px; }
+.nt2-cmp-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.nt2-cmp-linha label { display: flex; align-items: center; gap: 6px; }
+.nt2-compart select { font: inherit; font-size: 12.5px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text); }
+.nt2-cmp-acoes { display: flex; gap: 6px; margin-top: 8px; }
+.nt2-cmp-acoes button { border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.nt2-cmp-acoes button:disabled { opacity: .5; cursor: default; }

@@ -620,6 +620,7 @@ function ntMontarEditor(ed) {
           (lix
             ? '<button type="button" onclick="ntRestaurar(\'' + escaparAtributo(ed.id) + '\')">Restaurar</button>'
             : (ro ? '' :
+              (reg && ntMinha(reg) ? '<button type="button" onclick="ntAbrirCompartilhar()" title="Compartilhar esta nota ou atribuir como tarefa">Compartilhar</button>' : '') +
               '<button type="button" id="ntBtnFeita" onclick="ntAlternarFeita(\'' + escaparAtributo(ed.id) + '\')" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '<span>' + (feita ? 'Reabrir' : 'Concluir') + '</span></button>' +
               '<button type="button" onclick="ntMoverLixeira()" title="Mover para a lixeira">' + ICONE_NOTA.lixo + '</button>')) +
           '<button type="button" class="nt2-fechar" onclick="ntFechar()" title="Fechar">×</button>' +
@@ -627,6 +628,7 @@ function ntMontarEditor(ed) {
       '</div>' +
       '<div id="ntConflito"></div>' +
       (lix ? '<div class="nt2-aviso">Esta nota está na lixeira. Restaure para editar.</div>' : '') +
+      '<div id="ntCompart"></div>' +
       '<div id="ntAgenda"></div>' +
       '<input type="text" id="ntTitulo" class="nt2-titulo" maxlength="200" placeholder="Título" autocomplete="off"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou()" onblur="ntSalvar()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ntModo(\'editar\', true);}">' +
       '<div class="nt2-meta">' +
@@ -665,6 +667,102 @@ function ntAtualizarExtras(ed) {
   const ds = ntEl('ntDatas');
   if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Atualizado em'] ? ' · editada ' + ntQuando(reg['Atualizado em']) : '') : (ed.novo ? 'Nota nova' : '');
   ntPintarJanela(ed);
+}
+// ---------- compartilhar e atribuir tarefa (só o dono da nota) ----------
+// Abre/fecha o painel dentro da janela. Grava em notas_compartilhamentos e notas_tarefas.
+function ntAbrirCompartilhar() {
+  const ed = NT.ed;
+  if (!ed || ed.novo || ntSoVer()) return;
+  const reg = ntPorId(ed.id);
+  if (!reg || !ntMinha(reg) || ntApagada(reg)) return;
+  const box = ntEl('ntCompart');
+  if (!box) return;
+  if (ed.compartAberto && box.innerHTML) { ed.compartAberto = false; box.innerHTML = ''; return; }
+  const colegas = (dados['_colegas'] || []).filter(c => String(c.id) !== ntEu());
+  if (!colegas.length) { mostrarToast('Não há outros colegas cadastrados.'); return; }
+  ed.compartAberto = true;
+  const comp = (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) === String(ed.id));
+  const tar = (dados['_tarefas'] || []).find(t => String(t.nota_id) === String(ed.id));
+  const linhas = colegas.map(c => {
+    const m = comp.find(x => String(x.usuario_id) === String(c.id));
+    const uid = escaparAtributo(c.id);
+    return '<div class="nt2-cmp-linha"><label><input type="checkbox" data-cmp-user="' + uid + '"' + (m ? ' checked' : '') + '> ' + escaparHTML(c.nome || 'Colega') + '</label>' +
+      '<select data-cmp-edit="' + uid + '"><option value="ver"' + (m && !m.pode_editar ? ' selected' : '') + '>Pode ver</option><option value="editar"' + (m && m.pode_editar ? ' selected' : '') + '>Pode editar</option></select></div>';
+  }).join('');
+  const opts = '<option value="">Ninguém</option>' + colegas.map(c =>
+    '<option value="' + escaparAtributo(c.id) + '"' + (tar && String(tar.responsavel_id) === String(c.id) ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + '</option>').join('');
+  box.innerHTML = '<div class="nt2-compart" id="ntCompartBox">' +
+    '<p class="nt2-cmp-tit">Compartilhar esta nota com</p>' + linhas +
+    '<p class="nt2-cmp-tit">Atribuir como tarefa a</p><select id="ntCmpTarefa">' + opts + '</select>' +
+    '<div class="nt2-cmp-acoes"><button type="button" id="ntCmpSalvar" onclick="ntSalvarCompartilhar()">Salvar</button><button type="button" onclick="ntAbrirCompartilhar()">Cancelar</button></div>' +
+    '</div>';
+}
+async function ntSalvarCompartilhar() {
+  const ed = NT.ed;
+  const box = ntEl('ntCompartBox');
+  if (!ed || !box || ntSoVer()) return;
+  const id = ed.id;
+  const escolhidos = {};   // id do colega -> pode_editar
+  box.querySelectorAll('input[data-cmp-user]').forEach(i => {
+    if (!i.checked) return;
+    const uid = i.getAttribute('data-cmp-user');
+    const sel = box.querySelector('select[data-cmp-edit="' + uid + '"]');
+    escolhidos[uid] = !!(sel && sel.value === 'editar');
+  });
+  const tarSel = ntEl('ntCmpTarefa') ? ntEl('ntCmpTarefa').value : '';
+  const btn = ntEl('ntCmpSalvar');
+  if (btn) btn.disabled = true;
+  const sb = window.gcSb;
+  try {
+    if (!navigator.onLine) throw new Error('Sem internet');
+    // 1) compartilhamentos: remove os desmarcados, troca "ver/editar" e acrescenta os novos
+    const atuais = (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) === String(id));
+    for (const c of atuais) {
+      if (Object.prototype.hasOwnProperty.call(escolhidos, String(c.usuario_id))) continue;
+      const r = await sb.from('notas_compartilhamentos').delete().eq('nota_id', id).eq('usuario_id', c.usuario_id);
+      if (r.error) throw r.error;
+    }
+    const mantidos = [];
+    for (const uid of Object.keys(escolhidos)) {
+      const antes = atuais.find(c => String(c.usuario_id) === uid);
+      if (antes) {
+        if (!!antes.pode_editar === escolhidos[uid]) { mantidos.push(antes); continue; }
+        const r = await sb.from('notas_compartilhamentos').update({ pode_editar: escolhidos[uid] }).eq('nota_id', id).eq('usuario_id', uid).select('*').maybeSingle();
+        if (r.error) throw r.error;
+        mantidos.push(r.data || Object.assign({}, antes, { pode_editar: escolhidos[uid] }));
+      } else {
+        const r = await sb.from('notas_compartilhamentos').insert({ nota_id: id, usuario_id: uid, pode_editar: escolhidos[uid] }).select('*').maybeSingle();
+        if (r.error) throw r.error;
+        mantidos.push(r.data || { nota_id: id, usuario_id: uid, pode_editar: escolhidos[uid] });
+      }
+    }
+    dados['_compartilhamentos'] = (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) !== String(id)).concat(mantidos);
+    // 2) tarefa: uma por nota
+    const tAtual = (dados['_tarefas'] || []).find(t => String(t.nota_id) === String(id));
+    let tNova = null;
+    if (!tarSel) {
+      if (tAtual) { const r = await sb.from('notas_tarefas').delete().eq('nota_id', id); if (r.error) throw r.error; }
+    } else if (!tAtual) {
+      const r = await sb.from('notas_tarefas').insert({ nota_id: id, responsavel_id: tarSel, situacao: 'pendente' }).select('*').maybeSingle();
+      if (r.error) throw r.error;
+      tNova = r.data || { nota_id: id, responsavel_id: tarSel, situacao: 'pendente' };
+    } else if (String(tAtual.responsavel_id) !== tarSel) {
+      const r = await sb.from('notas_tarefas').update({ responsavel_id: tarSel }).eq('nota_id', id).select('*').maybeSingle();
+      if (r.error) throw r.error;
+      tNova = r.data || Object.assign({}, tAtual, { responsavel_id: tarSel });
+    } else tNova = tAtual;
+    dados['_tarefas'] = (dados['_tarefas'] || []).filter(t => String(t.nota_id) !== String(id)).concat(tarSel && tNova ? [tNova] : []);
+    ed.compartAberto = false;
+    const painel = ntEl('ntCompart'); if (painel) painel.innerHTML = '';
+    ntRenderLado();
+    ntRenderItens();
+    ntAtualizarExtras(ed);
+    mostrarToast('Compartilhamento salvo.');
+  } catch (e) {
+    console.error('Erro ao salvar compartilhamento', e);
+    mostrarToast('Não foi possível salvar o compartilhamento. Confira a conexão e tente de novo.');
+    if (btn) btn.disabled = false;
+  }
 }
 // Pinta a janela com a cor da nota e marca a bolinha escolhida
 function ntPintarJanela(ed) {
