@@ -170,12 +170,11 @@ return '<div class="keep-ag atencao" onclick="event.stopPropagation()">' + aviso
 }
 /* ===================== NOTAS — tela nova (barra lateral, lista e editor) ===================== */
 // Estado da tela. A nota aberta no editor fica em NT.ed (ver ntAbrir).
-const NT = { area: 'minhas', filtro: 'todas', ed: null, recuperou: false, tDash: null };   // area: minhas | compartilhadas | tarefas
+const NT = { area: 'minhas', pessoa: null, filtro: 'todas', ed: null, recuperou: false, tDash: null };   // area: minhas | pessoa (pessoa = id do colega aberto)
 const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
 const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
 const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
 const NT_FILTROS = [['todas', 'Todas as notas'], ['hoje', 'Para hoje'], ['feitas', 'Concluídas'], ['lixeira', 'Lixeira']];
-const NT_AREAS = [['minhas', 'Minhas notas'], ['compartilhadas', 'Compartilhadas comigo'], ['tarefas', 'Minhas tarefas']];
 const NT_SITUACOES = { pendente: 'Pendente', andamento: 'Em andamento', concluida: 'Concluída' };
 // Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica amarela.
 const NT_CORES = [['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
@@ -227,19 +226,42 @@ function ntNomeColega(id) {
   const c = (dados['_colegas'] || []).find(x => String(x.id) === String(id));
   return c && c.nome ? c.nome : 'Colega';
 }
-// Tarefas atribuídas a mim, com a nota correspondente (sem notas apagadas nem arquivadas)
-function ntTarefasMinhas() {
+// Colegas (sem eu), em ordem de nome
+function ntColegas() {
   const eu = ntEu();
-  return (dados['_tarefas'] || [])
-    .filter(t => String(t.responsavel_id) === eu)
-    .map(t => ({ t: t, reg: ntPorId(t.nota_id) }))
-    .filter(x => x.reg && !ntApagada(x.reg) && !ntArquivada(x.reg))
-    .sort((a, b) => {
-      const fa = a.t.situacao === 'concluida' ? 1 : 0, fb = b.t.situacao === 'concluida' ? 1 : 0;
-      if (fa !== fb) return fa - fb;
-      const pa = a.t.prazo || '9999', pb = b.t.prazo || '9999';
-      return pa < pb ? -1 : pa > pb ? 1 : 0;
-    });
+  return (dados['_colegas'] || []).filter(c => String(c.id) !== eu)
+    .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+}
+// Notas ligadas a um colega: as que eu mandei para ele (ou atribuí a ele) e as que ele me mandou
+function ntNotasDaPessoa(uid) {
+  uid = String(uid);
+  const comp = dados['_compartilhamentos'] || [], tars = dados['_tarefas'] || [];
+  return (dados['Notas'] || []).filter(r => {
+    if (ntApagada(r) || ntArquivada(r)) return false;
+    if (ntMinha(r)) return comp.some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === uid)
+      || tars.some(t => String(t.nota_id) === String(r.ID) && String(t.responsavel_id) === uid);
+    return String(r['Criado por']) === uid && ntNaCompartilhadas(r);
+  });
+}
+// Contagem de um colega para a barra lateral (dica de texto)
+function ntResumoPessoa(uid) {
+  const lista = ntNotasDaPessoa(uid);
+  const ids = new Set(lista.map(r => String(r.ID)));
+  const tarefas = (dados['_tarefas'] || []).filter(t => ids.has(String(t.nota_id)) && t.situacao !== 'concluida').length;
+  const enviadas = lista.filter(r => ntMinha(r)).length;
+  return { total: lista.length, enviadas: enviadas, recebidas: lista.length - enviadas, tarefas: tarefas };
+}
+// Atalho "@Ana": acha o colega pelo começo do nome; avisa se não achar ou se houver mais de um
+function ntAcharColega(termo) {
+  const t = pacNormaliza(termo);
+  const lista = ntColegas();
+  const nomeN = c => pacNormaliza(String(c.nome || ''));
+  const exato = lista.filter(c => nomeN(c).split(/\s+/)[0] === t);
+  if (exato.length === 1) return exato[0];
+  const ini = lista.filter(c => nomeN(c).startsWith(t));
+  if (ini.length === 1) return ini[0];
+  mostrarToast(ini.length ? 'Mais de um colega começa com "' + termo + '". Escreva mais letras do nome.' : 'Não encontrei colega com o nome "' + termo + '".');
+  return null;
 }
 
 // ---------- texto: título, resumo e Markdown simples ----------
@@ -417,7 +439,7 @@ function renderizarNotas() {
         '<aside class="nt2-lado" id="ntLado"></aside>' +
         '<section class="nt2-lista">' +
           '<div class="nt2-rapida">' +
-            '<input type="text" id="ntRapida" maxlength="500" placeholder="Nota rápida… (Enter para salvar)" autocomplete="off" onkeydown="ntRapidaTecla(event)">' +
+            '<input type="text" id="ntRapida" maxlength="500" placeholder="Nota rápida… ou @Ana texto (Enter)" autocomplete="off" onkeydown="ntRapidaTecla(event)">' +
             '<button type="button" class="nt2-bola claro" title="Nota por voz" onclick="alternarMic()">' + ICONE_NOTA.mic + '</button>' +
           '</div>' +
           '<div class="nt2-lista-cab" id="ntListaCab"></div>' +
@@ -436,12 +458,6 @@ function ntContar(filtro) {
   const hoje = dataHojeISO();
   return (dados['Notas'] || []).filter(r => ntNaMinhasArea(r) && ntPassaFiltro(r, filtro, hoje)).length;
 }
-function ntContarArea(area) {
-  const hoje = dataHojeISO();
-  if (area === 'tarefas') return ntTarefasMinhas().filter(x => x.t.situacao !== 'concluida').length;
-  if (area === 'compartilhadas') return (dados['Notas'] || []).filter(r => ntNaCompartilhadas(r) && ntPassaFiltro(r, 'todas', hoje)).length;
-  return ntContar('todas');
-}
 function ntPassaFiltro(r, filtro, hoje) {
   if (filtro === 'lixeira') return ntApagada(r);
   if (ntApagada(r) || ntArquivada(r)) return false;
@@ -457,31 +473,37 @@ function ntPassaFiltro(r, filtro, hoje) {
 function ntRenderLado() {
   const el = ntEl('ntLado');
   if (!el) return;
+  const colegas = ntColegas();
   el.innerHTML =
     '<button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button>' +
-    '<nav class="nt2-filtros nt2-areas">' + NT_AREAS.map(([k, rot]) =>
-      '<button type="button" class="' + (NT.area === k ? 'ativo' : '') + '" onclick="ntTrocarArea(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContarArea(k) + '</b></button>'
-    ).join('') + '</nav>' +
+    '<nav class="nt2-filtros nt2-areas"><button type="button" class="' + (NT.area === 'minhas' ? 'ativo' : '') + '" onclick="ntTrocarArea(\'minhas\')"><span>Minhas notas</span><b>' + ntContar('todas') + '</b></button></nav>' +
     (NT.area === 'minhas' ? '<nav class="nt2-filtros">' + NT_FILTROS.map(([k, rot]) =>
       '<button type="button" class="' + (NT.filtro === k ? 'ativo' : '') + '" onclick="ntFiltrar(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContar(k) + '</b></button>'
-    ).join('') + '</nav>' : '');
+    ).join('') + '</nav>' : '') +
+    (colegas.length ? '<div class="nt2-sub-tit">Por pessoa</div><nav class="nt2-filtros nt2-pessoas">' + colegas.map(c => {
+      const r = ntResumoPessoa(c.id);
+      const ativo = NT.area === 'pessoa' && String(NT.pessoa) === String(c.id);
+      const dica = 'Enviei ' + r.enviadas + ' · Recebi ' + r.recebidas + (r.tarefas ? ' · ' + r.tarefas + ' tarefa(s) em aberto' : '');
+      return '<button type="button" class="' + (ativo ? 'ativo' : '') + '" title="' + escaparAtributo(dica) + '" onclick="ntAbrirPessoa(\'' + escaparAtributo(c.id) + '\')"><span>' + escaparHTML(c.nome || 'Colega') + '</span><b>' + r.total + '</b></button>';
+    }).join('') + '</nav>' : '');
 }
 function ntFiltrar(k) { NT.filtro = k; ntRenderLado(); ntRenderItens(); }
 function ntTrocarArea(k) {
   if (NT.area === k) return;
   NT.area = k;
-  if (k !== 'minhas' && NT.filtro === 'lixeira') NT.filtro = 'todas';
+  ntRenderLado(); ntRenderItens();
+}
+function ntAbrirPessoa(uid) {
+  NT.area = 'pessoa'; NT.pessoa = String(uid);
   ntRenderLado(); ntRenderItens();
 }
 function ntListaFiltrada() {
   const hoje = dataHojeISO();
   const busca = pacNormaliza((ntEl('searchInput') || {}).value || '');
   const quando = (r) => String(r['Atualizado em'] || r['Criado em'] || '9999');   // recém-criada (ainda sem data do banco) fica no topo
-  const compartilhadas = NT.area === 'compartilhadas';
-  return (dados['Notas'] || [])
-    .filter(r => (compartilhadas
-        ? ntNaCompartilhadas(r) && ntPassaFiltro(r, 'todas', hoje)
-        : ntNaMinhasArea(r) && ntPassaFiltro(r, NT.filtro, hoje))
+  const pessoa = NT.area === 'pessoa';
+  return (pessoa ? ntNotasDaPessoa(NT.pessoa) : (dados['Notas'] || []))
+    .filter(r => (pessoa || (ntNaMinhasArea(r) && ntPassaFiltro(r, NT.filtro, hoje)))
       && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
     .sort((a, b) => {
       if (NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
@@ -492,11 +514,12 @@ function ntRenderItens() {
   const el = ntEl('ntItens');
   if (!el) return;
   const cab = ntEl('ntListaCab');
-  if (NT.area === 'tarefas') { ntRenderTarefas(el, cab); return; }
   const lista = ntListaFiltrada();
-  const rot = NT.area === 'compartilhadas' ? 'Compartilhadas comigo' : ((NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '');
-  if (cab) cab.innerHTML = '<b>' + rot + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>';
-  const lix = NT.filtro === 'lixeira';
+  const pessoa = NT.area === 'pessoa' ? (ntColegas().find(c => String(c.id) === String(NT.pessoa)) || null) : null;
+  const rot = pessoa ? 'Com ' + (pessoa.nome || 'Colega') : ((NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '');
+  if (cab) cab.innerHTML = '<b>' + escaparHTML(rot) + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>' +
+    (pessoa ? '<button type="button" class="nt2-nova-pessoa" onclick="ntNova(\'' + escaparAtributo(pessoa.id) + '\')">+ Nota para ' + escaparHTML(pessoa.nome || 'Colega') + '</button>' : '');
+  const lix = NT.filtro === 'lixeira' && !pessoa;
   const hoje = dataHojeISO();
   el.innerHTML = lista.map(r => {
     const id = escaparAtributo(r.ID);
@@ -531,39 +554,31 @@ function ntRenderItens() {
   }).join('') || '<div class="nt2-vazio">' + (pacNormaliza((ntEl('searchInput') || {}).value || '') ? 'Nenhuma nota encontrada.' : (lix ? 'A lixeira está vazia.' : 'Nenhuma nota por aqui.')) + '</div>';
 }
 
-// Área "Minhas tarefas": tarefas atribuídas a mim (criar e mudar situação entram na Etapa 4)
-function ntRenderTarefas(el, cab) {
-  const lista = ntTarefasMinhas();
-  if (cab) cab.innerHTML = '<b>Minhas tarefas</b><span>' + lista.length + (lista.length === 1 ? ' tarefa' : ' tarefas') + '</span>';
-  const hoje = dataHojeISO();
-  el.innerHTML = lista.map(x => {
-    const t = x.t, r = x.reg, id = escaparAtributo(r.ID);
-    const sit = t.situacao || 'pendente';
-    const chips = ['<span class="nt2-chip' + (sit === 'concluida' ? ' ok' : '') + '">' + escaparHTML(NT_SITUACOES[sit] || 'Pendente') + '</span>'];
-    if (t.prazo) chips.push('<span class="nt2-chip' + (sit !== 'concluida' && t.prazo < hoje ? ' atraso' : '') + '">' + ICONE_NOTA.relogio + 'Prazo ' + escaparHTML(String(t.prazo).split('-').reverse().join('/')) + '</span>');
-    chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(t.atribuida_por)) + '</span>');
-    const obs = String(t.observacoes || '').trim();
-    return '<div class="nt2-item nt2-cor' + (sit === 'concluida' ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
-      '<div class="nt2-item-txt">' +
-        '<div class="nt2-item-topo"><span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span></div>' +
-        (obs ? '<div class="nt2-item-res">' + escaparHTML(obs) + '</div>' : '') +
-        '<div class="nt2-item-chips">' + chips.join('') + '</div>' +
-      '</div></div>';
-  }).join('') || '<div class="nt2-vazio">Nenhuma tarefa atribuída a você.</div>';
-}
 
 // ---------- criação rápida (mantém o agendamento por texto) ----------
 function ntRapidaTecla(e) {
   if (e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
-  const caixa = e.target, texto = caixa.value.trim();
+  const caixa = e.target;
+  let texto = caixa.value.trim();
   if (!texto) return;
   if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  // atalho: "@Ana texto" envia a nota para a Ana; "@Ana tarefa: texto" também atribui a tarefa a ela
+  let colega = null, tarefa = false;
+  const m = /^@(\S+)\s*([\s\S]*)$/.exec(texto);
+  if (m) {
+    colega = ntAcharColega(m[1]);
+    if (!colega) return;   // a caixa mantém o texto para corrigir o nome
+    texto = m[2].trim();
+    const mt = /^tarefa:\s*/i.exec(texto);
+    if (mt) { tarefa = true; texto = texto.slice(mt[0].length).trim(); }
+    if (!texto) { mostrarToast('Escreva o texto da nota depois do nome.'); return; }
+  }
   caixa.value = '';
   const lido = interpretarNota(texto);
   const campos = { 'Nota': texto, 'Data': lido.data || '', 'Horário': lido.hora || '', 'Cor': '' };
   if ((lido.data || lido.hora) && lido.texto) campos['Nota'] = lido.texto;
-  criarNota(campos);
+  criarNota(campos, colega ? (reg) => ntCompartirRapido(reg.ID, colega.id, tarefa) : null);
 }
 
 // ---------- editor ----------
@@ -592,14 +607,16 @@ function ntTrocarPara(ed) {
   ntMontarEditor(ed);
   ntRenderItens();
 }
-function ntNova() {
+// paraUid: nota nova já enviada a esse colega (botão "+ Nota para ..." da pessoa)
+function ntNova(paraUid) {
   if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
-  if (NT.area !== 'minhas' || NT.filtro === 'lixeira' || NT.filtro === 'feitas') {   // a nota nova aparece em "Minhas notas"
+  if (!paraUid && (NT.area !== 'minhas' || NT.filtro === 'lixeira' || NT.filtro === 'feitas')) {   // a nota nova aparece em "Minhas notas"
     NT.area = 'minhas';
     if (NT.filtro === 'lixeira' || NT.filtro === 'feitas') NT.filtro = 'todas';
     ntRenderLado();
   }
   const ed = ntCriarEd(crypto.randomUUID(), true, null);
+  if (paraUid) ed.paraPessoa = String(paraUid);
   ntTrocarPara(ed);
   const t = ntEl('ntTitulo'); if (t) t.focus();
 }
@@ -772,10 +789,25 @@ async function ntSalvarCompartilhar() {
   const tarSel = ntEl('ntCmpTarefa') ? ntEl('ntCmpTarefa').value : '';
   const btn = ntEl('ntCmpSalvar');
   if (btn) btn.disabled = true;
-  const sb = window.gcSb;
   try {
-    if (!navigator.onLine) throw new Error('Sem internet');
-    // 1) compartilhamentos: remove os desmarcados, troca "ver/editar" e acrescenta os novos
+    await ntGravarCompart(id, escolhidos, tarSel);
+    ed.compartAberto = false;
+    const painel = ntEl('ntCompart'); if (painel) painel.innerHTML = '';
+    ntRenderLado();
+    ntRenderItens();
+    ntAtualizarExtras(ed);
+    mostrarToast('Compartilhamento salvo.');
+  } catch (e) {
+    console.error('Erro ao salvar compartilhamento', e);
+    mostrarToast('Não foi possível salvar o compartilhamento. Confira a conexão e tente de novo.');
+    if (btn) btn.disabled = false;
+  }
+}
+// Grava quem recebe a nota e se é tarefa (usado pelo painel e pelos atalhos). escolhidos: id do colega -> pode_editar
+async function ntGravarCompart(id, escolhidos, tarSel) {
+  const sb = window.gcSb;
+  if (!navigator.onLine) throw new Error('Sem internet');
+  // 1) compartilhamentos: remove os desmarcados, troca "ver/editar" e acrescenta os novos
     const atuais = (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) === String(id));
     for (const c of atuais) {
       if (Object.prototype.hasOwnProperty.call(escolhidos, String(c.usuario_id))) continue;
@@ -812,16 +844,17 @@ async function ntSalvarCompartilhar() {
       tNova = r.data || Object.assign({}, tAtual, { responsavel_id: tarSel });
     } else tNova = tAtual;
     dados['_tarefas'] = (dados['_tarefas'] || []).filter(t => String(t.nota_id) !== String(id)).concat(tarSel && tNova ? [tNova] : []);
-    ed.compartAberto = false;
-    const painel = ntEl('ntCompart'); if (painel) painel.innerHTML = '';
+}
+// Atalho: envia a nota a um colega (e atribui tarefa, se pedido). Sempre como "pode ver".
+async function ntCompartirRapido(id, uid, comTarefa) {
+  try {
+    await ntGravarCompart(id, { [String(uid)]: false }, comTarefa ? String(uid) : '');
     ntRenderLado();
     ntRenderItens();
-    ntAtualizarExtras(ed);
-    mostrarToast('Compartilhamento salvo.');
+    mostrarToast(comTarefa ? 'Nota enviada como tarefa.' : 'Nota enviada.');
   } catch (e) {
-    console.error('Erro ao salvar compartilhamento', e);
-    mostrarToast('Não foi possível salvar o compartilhamento. Confira a conexão e tente de novo.');
-    if (btn) btn.disabled = false;
+    console.error('Erro ao enviar nota', e);
+    mostrarToast('Não foi possível enviar a nota. Confira a conexão e abra a nota para tentar de novo.');
   }
 }
 // Pinta a janela com a cor da nota e marca a bolinha escolhida
@@ -1005,6 +1038,7 @@ async function ntSalvar(ed) {
     ed.orig = { 'Título': campos['Título'], 'Nota': campos['Nota'], 'Data': campos['Data'], 'Horário': campos['Horário'] };
     ed.tentativas = 0;
     ntAplicarGravado(ed, linha);
+    if (ed.paraPessoa) { const p = ed.paraPessoa; ed.paraPessoa = null; ntCompartirRapido(ed.id, p, false); }   // nota criada no botão "+ Nota para ..."
   } catch (e) {
     delete ntEcos[ed.id];
     console.error('Erro ao salvar nota', e);
@@ -1287,7 +1321,7 @@ const reg = notaPorId(id);
 if (!reg) return;
 salvarAlteracaoRapida('Notas', reg, { 'Status': igual(reg['Status'], 'Feita') ? 'Pendente' : 'Feita' });
 }
-function criarNota(campos) {
+function criarNota(campos, aposCriar) {
 const reg = Object.assign({ ID: 'tmp-' + Date.now(), 'Nota': '', 'Data': '', 'Horário': '', 'Status': 'Pendente', 'Cor': '' }, campos);
 if (!Array.isArray(dados['Notas'])) dados['Notas'] = [];
 dados['Notas'].push(reg);
@@ -1296,6 +1330,7 @@ const envio = { 'Nota': reg['Nota'], 'Data': reg['Data'], 'Horário': reg['Horá
 chamarServidor('criarNotaInteligente', [envio], (resposta) => {
 if (resposta && resposta.registro) aplicarRespostaAgendamento(reg, resposta);
 else if (resposta && resposta.ids && resposta.ids[0]) { reg.ID = resposta.ids[0]; renderizarTelaAtual(); } else carregarDados();
+if (aposCriar && !String(reg.ID).startsWith('tmp-')) aposCriar(reg);
 }, () => {
 dados['Notas'] = dados['Notas'].filter(r => r !== reg);
 renderizarTelaAtual();

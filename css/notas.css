@@ -11,6 +11,9 @@
 .nt2-filtros button:hover { background: rgba(17,24,39,.05); }
 .nt2-filtros button.ativo { background: var(--blue-light); color: var(--blue-dark); font-weight: 700; }
 .nt2-filtros b { font-size: 11px; font-weight: 700; color: var(--muted); }
+.nt2-sub-tit { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 6px 10px 0; }
+.nt2-nova-pessoa { border: 1px solid var(--border); background: var(--white); color: var(--blue-dark); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.nt2-nova-pessoa:hover { border-color: var(--blue); }
 
 /* lista */
 .nt2-lista { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -118,7 +121,7 @@ html .nt2-cor .nt2-tw textarea.nt2-texto { color: transparent; caret-color: var(
 .nt2-ed .keep-link { border: 1px solid var(--border); }
 
 /* modo só leitura (permissão de ver) */
-body.gc-ro .nt2-nova, body.gc-ro .nt2-rapida input, body.gc-ro .nt2-feito, body.gc-ro .nt2-item-acoes, body.gc-ro .keep-ag-botoes { display: none !important; }
+body.gc-ro .nt2-nova, body.gc-ro .nt2-nova-pessoa, body.gc-ro .nt2-rapida input, body.gc-ro .nt2-feito, body.gc-ro .nt2-item-acoes, body.gc-ro .keep-ag-botoes { display: none !important; }
 
 /* a largura que conta é a da área das notas (muda com a barra do menu aberta ou recolhida) */
 #notasLista { container-type: inline-size; }
