@@ -181,3 +181,26 @@ html .nt2-cor .nt2-ler a { color: #1D4ED8; }
 .nt2-cmp-acoes button { border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .nt2-cmp-acoes button:disabled { opacity: .5; cursor: default; }
 .nt2-resumo { font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,.4); border-radius: 8px; padding: 6px 10px; margin: 0 0 8px; line-height: 1.5; }
+
+/* Conversa da nota: suas falas à direita, as dos outros à esquerda */
+.nt2-cv { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.nt2-cv-tit { font-weight: 700; font-size: 12.5px; margin-bottom: 6px; }
+.nt2-cv-lista { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.nt2-cv-vazio { margin: 4px 0; color: var(--muted); font-size: 13px; }
+.nt2-fala { max-width: 85%; padding: 6px 10px; border-radius: 12px; font-size: 13.5px; background: rgba(255,255,255,.7); word-break: break-word; }
+.nt2-fala.minha { align-self: flex-end; background: rgba(37,99,235,.14); }
+.nt2-fala.outra { align-self: flex-start; }
+.nt2-fala-nome { display: block; font-size: 12px; margin-bottom: 2px; }
+.nt2-fala-txt { white-space: pre-wrap; }
+.nt2-fala-cit { border-left: 3px solid var(--blue); padding: 2px 6px; margin-bottom: 4px; font-size: 12px; color: var(--muted); background: rgba(0,0,0,.04); border-radius: 4px; }
+.nt2-fala-rod { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--muted); }
+.nt2-fala-rod button { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; color: var(--blue); cursor: pointer; text-decoration: underline; }
+.nt2-cv-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; }
+.nt2-cv-cita { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.nt2-cv-cita:empty { display: none; }
+.nt2-cv-cita button { border: 0; background: none; font-size: 15px; cursor: pointer; color: var(--muted); }
+.nt2-cv-form { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.nt2-cv-form textarea { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px; resize: none; background: var(--white); color: var(--text); }
+.nt2-cv-mic, .nt2-cv-env { border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.nt2-cv-mic.ouvindo { background: #DC2626; color: #fff; border-color: #DC2626; }
+@media (max-width: 700px) { .nt2-cv-form textarea { font-size: 16px; } }

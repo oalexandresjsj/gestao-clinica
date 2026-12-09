@@ -207,12 +207,16 @@ function ntNaCompartilhadas(r) {
   if (!ntEhAdmin()) return true;
   return !!r['Equipe'] || (dados['_compartilhamentos'] || []).some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === ntEu());
 }
-// Pode alterar a nota? Dono, equipe com "editar" ou compartilhamento com "editar"
+// Lista de tarefas: tem alguma linha com caixa ☐/☑. Lista compartilhada qualquer um com acesso altera
+function ntEhLista(r) {
+  return String((r && r['Nota']) || '').split('\n').some(l => !!ntTarefaLinha(l));
+}
+// Pode alterar o texto da nota? Só o dono. Exceções: lista de tarefas e nota aberta para a equipe com "editar"
 function ntPodeEditar(r) {
   if (!r) return true;
   if (ntMinha(r)) return true;
   if (r['Equipe'] === 'editar') return true;
-  return (dados['_compartilhamentos'] || []).some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === ntEu() && c.pode_editar);
+  return ntEhLista(r);
 }
 // Só leitura: a tela inteira (permissão da aba) ou só esta nota (compartilhada para ver)
 function ntSoVer() {
@@ -692,6 +696,7 @@ function ntMontarEditor(ed) {
         '<div class="nt2-ov" id="ntOv"></div>' +
       '</div>' +
       '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
+      '<div id="ntConversa"></div>' +
     '</div>';
   ntEl('ntTitulo').value = ed.campos['Título'];
   ntEl('ntTexto').value = ntParaVisual(ed.campos['Nota']);
@@ -703,6 +708,10 @@ function ntMontarEditor(ed) {
   ntAtualizarExtras(ed);
   ntMostrarConflito(ed);
   ntEstado(ed, ed.sujo ? 'pendente' : (ed.estado === 'salvo' ? 'salvo' : ''));
+  ntCvPararMic();
+  NT.cvResp = null; NT.cvEd = null;
+  ntRenderConversa();
+  if (!ed.novo && ntConversaVale(reg)) ntCarregarConversa(ed.id);
 }
 function ntAtualizarExtras(ed) {
   const reg = ntPorId(ed.id);
@@ -711,8 +720,168 @@ function ntAtualizarExtras(ed) {
   const rs = ntEl('ntResumo');
   if (rs) rs.innerHTML = ntHtmlResumoCompart(reg);
   const ds = ntEl('ntDatas');
-  if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Atualizado em'] ? ' · editada ' + ntQuando(reg['Atualizado em']) : '') : (ed.novo ? 'Nota nova' : '');
+  if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Texto editado em'] ? ' · editada ' + ntQuando(reg['Texto editado em']) : '') : (ed.novo ? 'Nota nova' : '');
   ntPintarJanela(ed);
+}
+// ---------- conversa da nota: a nota é o assunto e as falas vêm abaixo (tabela notas_respostas) ----------
+// Só notas de texto (lista de tarefas não tem conversa). Cada pessoa edita e apaga só a própria fala.
+function ntConversaVale(reg) { return !!reg && !ntEhLista(reg) && !ntApagada(reg) && !String(reg.ID).startsWith('tmp-'); }
+function ntFalas(id) { return ((NT.resp = NT.resp || {})[String(id)]) || []; }
+async function ntCarregarConversa(id) {
+  try {
+    const r = await window.gcSb.from('notas_respostas').select('*').eq('nota_id', id).order('criado_em', { ascending: true });
+    if (r.error) throw r.error;
+    (NT.resp = NT.resp || {})[String(id)] = r.data || [];
+    NT.respErro = false;
+  } catch (e) { console.error('Erro ao carregar a conversa', e); NT.respErro = true; }
+  if (NT.ed && String(NT.ed.id) === String(id)) ntRenderConversa();
+}
+function ntRenderConversa() {
+  const box = ntEl('ntConversa'), ed = NT.ed;
+  if (!box || !ed) return;
+  const reg = ntPorId(ed.id);
+  if (ed.novo || !ntConversaVale(reg)) { box.innerHTML = ''; return; }
+  if (!ntEl('ntCvLista')) {
+    box.innerHTML = '<div class="nt2-cv"><div class="nt2-cv-tit">Conversa</div><div id="ntCvLista" class="nt2-cv-lista"></div>' +
+      '<div id="ntCvCita" class="nt2-cv-cita"></div>' +
+      (document.body.classList.contains('gc-ro') ? '' :
+      '<div class="nt2-cv-form"><textarea id="ntCvTexto" rows="1" placeholder="Escreva uma resposta…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ntEnviarFala();}"></textarea>' +
+      '<button type="button" id="ntCvMic" class="nt2-cv-mic" onclick="ntCvMic()" title="Falar (vira texto)" aria-label="Falar">🎤</button>' +
+      '<button type="button" class="nt2-cv-env" onclick="ntEnviarFala()">Enviar</button></div>') +
+      '</div>';
+  }
+  const falas = ntFalas(ed.id), eu = ntEu();
+  const nomeDe = f => String(f.autor_id) === eu ? 'Você' : ntNomeColega(f.autor_id);
+  const lista = ntEl('ntCvLista');
+  lista.innerHTML = NT.respErro ? '<p class="nt2-cv-vazio">Não foi possível carregar a conversa.</p>'
+    : !falas.length ? '<p class="nt2-cv-vazio">Nenhuma resposta ainda.</p>'
+    : falas.map(f => {
+      const meu = String(f.autor_id) === eu, id = escaparAtributo(f.id);
+      const cit = f.resposta_a ? falas.find(x => String(x.id) === String(f.resposta_a)) : null;
+      const corpo = NT.cvEd === String(f.id)
+        ? '<textarea id="ntCvEdTexto" class="nt2-cv-edit" rows="2">' + escaparHTML(f.texto) + '</textarea><div class="nt2-fala-rod"><button type="button" onclick="ntSalvarFala(\'' + id + '\')">Salvar</button><button type="button" onclick="ntEditarFala(null)">Cancelar</button></div>'
+        : '<div class="nt2-fala-txt">' + escaparHTML(f.texto) + '</div>' +
+          '<div class="nt2-fala-rod"><span>' + escaparHTML(ntQuando(f.criado_em)) + (f.editado_em ? ' · editada ' + escaparHTML(ntQuando(f.editado_em)) : '') + '</span>' +
+          (document.body.classList.contains('gc-ro') ? '' : '<button type="button" onclick="ntResponderFala(\'' + id + '\')">Responder</button>') +
+          (meu && !document.body.classList.contains('gc-ro') ? '<button type="button" onclick="ntEditarFala(\'' + id + '\')">Editar</button><button type="button" onclick="ntApagarFala(\'' + id + '\')">Apagar</button>' : '') + '</div>';
+      return '<div class="nt2-fala ' + (meu ? 'minha' : 'outra') + '">' +
+        (meu ? '' : '<b class="nt2-fala-nome">' + escaparHTML(nomeDe(f)) + '</b>') +
+        (f.resposta_a ? '<div class="nt2-fala-cit">' + (cit ? '<b>' + escaparHTML(nomeDe(cit)) + '</b> ' + escaparHTML(cit.texto.length > 90 ? cit.texto.slice(0, 90) + '…' : cit.texto) : 'Fala apagada') + '</div>' : '') +
+        corpo + '</div>';
+    }).join('');
+  const cita = ntEl('ntCvCita');
+  if (cita) {
+    const alvo = NT.cvResp ? falas.find(x => String(x.id) === String(NT.cvResp)) : null;
+    if (NT.cvResp && !alvo) NT.cvResp = null;
+    cita.innerHTML = alvo ? 'Respondendo a <b>' + escaparHTML(nomeDe(alvo)) + '</b>: ' + escaparHTML(alvo.texto.length > 70 ? alvo.texto.slice(0, 70) + '…' : alvo.texto) + ' <button type="button" onclick="ntResponderFala(null)" aria-label="Cancelar resposta">×</button>' : '';
+  }
+}
+function ntResponderFala(id) {
+  NT.cvResp = id;
+  ntRenderConversa();
+  const ta = ntEl('ntCvTexto'); if (ta && id) ta.focus();
+}
+function ntEditarFala(id) {
+  NT.cvEd = id;
+  ntRenderConversa();
+  const ta = ntEl('ntCvEdTexto'); if (ta) ta.focus();
+}
+function ntAtualizarFalaLocal(f) {
+  const id = String(NT.ed.id);
+  NT.resp[id] = ntFalas(id).map(x => String(x.id) === String(f.id) ? f : x);
+}
+async function ntEnviarFala() {
+  const ed = NT.ed, ta = ntEl('ntCvTexto');
+  if (!ed || !ta) return;
+  const texto = ta.value.trim();
+  if (!texto) return;
+  if (!navigator.onLine) { mostrarToast('Sem internet. Tente de novo quando voltar.'); return; }
+  const id = ed.id;
+  try {
+    const r = await window.gcSb.from('notas_respostas').insert({ id: crypto.randomUUID(), nota_id: id, texto: texto, resposta_a: NT.cvResp || null }).select('*').maybeSingle();
+    if (r.error) throw r.error;
+    if (r.data) (NT.resp = NT.resp || {})[String(id)] = ntFalas(id).concat([r.data]);
+    NT.cvResp = null;
+    if (NT.ed && String(NT.ed.id) === String(id)) {
+      ta.value = ''; ta.style.height = 'auto';
+      ntRenderConversa();
+      const l = ntEl('ntCvLista'); if (l) l.scrollTop = l.scrollHeight;
+    }
+  } catch (e) {
+    console.error('Erro ao enviar a fala', e);
+    mostrarToast('Não foi possível enviar a resposta. Confira a conexão e tente de novo.');
+  }
+}
+async function ntSalvarFala(fid) {
+  const ta = ntEl('ntCvEdTexto'), ed = NT.ed;
+  if (!ta || !ed) return;
+  const texto = ta.value.trim();
+  if (!texto) { mostrarToast('A resposta não pode ficar vazia.'); return; }
+  const atual = ntFalas(ed.id).find(x => String(x.id) === String(fid));
+  if (atual && atual.texto === texto) { ntEditarFala(null); return; }
+  try {
+    const r = await window.gcSb.from('notas_respostas').update({ texto: texto }).eq('id', fid).select('*').maybeSingle();
+    if (r.error) throw r.error;
+    if (r.data) ntAtualizarFalaLocal(r.data);
+    NT.cvEd = null;
+    ntRenderConversa();
+  } catch (e) {
+    console.error('Erro ao editar a fala', e);
+    mostrarToast('Não foi possível salvar a edição. Confira a conexão e tente de novo.');
+  }
+}
+async function ntApagarFala(fid) {
+  const ed = NT.ed;
+  if (!ed || !confirm('Apagar esta resposta?')) return;
+  try {
+    const r = await window.gcSb.from('notas_respostas').delete().eq('id', fid);
+    if (r.error) throw r.error;
+    NT.resp[String(ed.id)] = ntFalas(ed.id).filter(x => String(x.id) !== String(fid));
+    ntRenderConversa();
+  } catch (e) {
+    console.error('Erro ao apagar a fala', e);
+    mostrarToast('Não foi possível apagar a resposta.');
+  }
+}
+// Microfone dentro da conversa: transcreve a fala, passa pelo corretor (gcCorrigirTexto) e deixa no campo para enviar. Não guarda áudio.
+let ntRec = null;
+function ntCvPararMic() { if (ntRec) { try { ntRec.stop(); } catch (e) { /* já parou */ } } }
+function ntCvMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = ntEl('ntCvTexto');
+  if (!ta) return;
+  if (!SR) { mostrarToast('Este navegador não reconhece voz. Use o Chrome ou o Edge.'); return; }
+  if (ntRec) { ntCvPararMic(); return; }
+  const base = ta.value.trim();
+  let falado = '', timer = null;
+  const rec = new SR();
+  rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+  const parar = ms => { clearTimeout(timer); timer = setTimeout(() => { try { rec.stop(); } catch (e) { /* já parou */ } }, ms); };
+  rec.onresult = e => {
+    falado = Array.from(e.results).map(r => r[0].transcript).join(' ').replace(/\s+/g, ' ').trim();
+    ta.value = (base ? base + ' ' : '') + falado;
+    parar(2500);   // 2,5 s de silêncio encerra
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') mostrarToast('Microfone bloqueado. Permita o microfone para este site no navegador.');
+    else if (e.error === 'audio-capture') mostrarToast('Não encontrei um microfone.');
+  };
+  rec.onend = () => {
+    clearTimeout(timer); ntRec = null;
+    const b = ntEl('ntCvMic'); if (b) b.classList.remove('ouvindo');
+    const t = ntEl('ntCvTexto');
+    if (!t) return;
+    if (falado) {
+      const c = typeof window.gcCorrigirTexto === 'function' ? window.gcCorrigirTexto(falado) : falado;
+      t.value = (base ? base + ' ' : '') + c;
+      t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px';
+    }
+    t.focus();
+  };
+  try { rec.start(); } catch (e) { return; }
+  ntRec = rec;
+  const b = ntEl('ntCvMic'); if (b) b.classList.add('ouvindo');
+  parar(6000);   // se ninguém falar em 6 s, encerra
 }
 // ---------- resumo: com quem a nota foi compartilhada e status da tarefa (só para o dono) ----------
 function ntDadosCompart(id) {
@@ -726,7 +895,7 @@ function ntHtmlResumoCompart(reg) {
   const { comp, tar } = ntDadosCompart(reg.ID);
   if (!comp.length && !tar) return '<div class="nt2-resumo">Não compartilhada. Use o botão Compartilhar para enviar a um colega.</div>';
   const partes = [];
-  if (comp.length) partes.push('<span>Compartilhada com: ' + comp.map(c => escaparHTML(ntNomeColega(c.usuario_id)) + (c.pode_editar ? ' (pode editar)' : ' (pode ver)')).join(', ') + '</span>');
+  if (comp.length) partes.push('<span>Compartilhada com: ' + comp.map(c => escaparHTML(ntNomeColega(c.usuario_id)) + '').join(', ') + '</span>');
   if (tar) {
     const sit = tar.situacao || 'pendente';
     partes.push('<span>Tarefa para ' + escaparHTML(ntNomeColega(tar.responsavel_id)) + ': ' + escaparHTML(NT_SITUACOES[sit] || 'Pendente') +
@@ -763,8 +932,7 @@ function ntAbrirCompartilhar() {
   const linhas = colegas.map(c => {
     const m = comp.find(x => String(x.usuario_id) === String(c.id));
     const uid = escaparAtributo(c.id);
-    return '<div class="nt2-cmp-linha"><label><input type="checkbox" data-cmp-user="' + uid + '"' + (m ? ' checked' : '') + '> ' + escaparHTML(c.nome || 'Colega') + '</label>' +
-      '<select data-cmp-edit="' + uid + '"><option value="ver"' + (m && !m.pode_editar ? ' selected' : '') + '>Pode ver</option><option value="editar"' + (m && m.pode_editar ? ' selected' : '') + '>Pode editar</option></select></div>';
+    return '<div class="nt2-cmp-linha"><label><input type="checkbox" data-cmp-user="' + uid + '"' + (m ? ' checked' : '') + '> ' + escaparHTML(c.nome || 'Colega') + '</label></div>';
   }).join('');
   const opts = '<option value="">Ninguém</option>' + colegas.map(c =>
     '<option value="' + escaparAtributo(c.id) + '"' + (tar && String(tar.responsavel_id) === String(c.id) ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + '</option>').join('');
@@ -782,9 +950,7 @@ async function ntSalvarCompartilhar() {
   const escolhidos = {};   // id do colega -> pode_editar
   box.querySelectorAll('input[data-cmp-user]').forEach(i => {
     if (!i.checked) return;
-    const uid = i.getAttribute('data-cmp-user');
-    const sel = box.querySelector('select[data-cmp-edit="' + uid + '"]');
-    escolhidos[uid] = !!(sel && sel.value === 'editar');
+    escolhidos[i.getAttribute('data-cmp-user')] = true;   // sem "ver/editar": quem recebe tem acesso (o texto só o dono altera, regra do banco)
   });
   const tarSel = ntEl('ntCmpTarefa') ? ntEl('ntCmpTarefa').value : '';
   const btn = ntEl('ntCmpSalvar');
@@ -848,7 +1014,7 @@ async function ntGravarCompart(id, escolhidos, tarSel) {
 // Atalho: envia a nota a um colega (e atribui tarefa, se pedido). Sempre como "pode ver".
 async function ntCompartirRapido(id, uid, comTarefa) {
   try {
-    await ntGravarCompart(id, { [String(uid)]: false }, comTarefa ? String(uid) : '');
+    await ntGravarCompart(id, { [String(uid)]: true }, comTarefa ? String(uid) : '');
     ntRenderLado();
     ntRenderItens();
     mostrarToast(comTarefa ? 'Nota enviada como tarefa.' : 'Nota enviada.');
