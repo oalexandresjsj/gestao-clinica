@@ -167,7 +167,7 @@
     rec = new SR(); rec.lang='pt-BR'; rec.continuous=true; rec.interimResults=true;
     rec.onresult = function(e){ var t=''; for (var i=0;i<e.results.length;i++) t += e.results[i][0].transcript+' ';
       micTexto = t.replace(/\s+/g,' ').trim(); var x=document.getElementById('mbX'); if (x) x.textContent = micTexto;
-      clearTimeout(micTimer); micTimer = setTimeout(function(){ try{ rec.stop(); }catch(e){} }, 1300); };
+      clearTimeout(micTimer); micTimer = setTimeout(function(){ try{ rec.stop(); }catch(e){} }, 2500); };
     rec.onerror = function(e){ if (e.error==='not-allowed' || e.error==='service-not-allowed') { micCancel=true; var x=document.getElementById('mbX'); if (x) x.textContent='Microfone bloqueado. Permita o microfone para este site nas configurações do navegador.'; var t=document.getElementById('mbT'); if (t) t.textContent='Sem permissão'; setTimeout(fechar, 4000); }
       else if (e.error==='audio-capture') { micCancel=true; var x2=document.getElementById('mbX'); if (x2) x2.textContent='Não encontrei um microfone.'; setTimeout(fechar, 3000); } };
     rec.onend = function(){ micAtivo=false; var m=document.getElementById('micBtn'); if (m) m.classList.remove('ouvindo'); clearTimeout(micTimer); if (!micCancel) enviar(); };

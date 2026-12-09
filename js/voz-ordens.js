@@ -119,6 +119,26 @@
     if (o.acao === 'add') return { ok: lista ? 'Na lista de compras: ' + lista + '.' : 'Esses itens já estavam na lista de compras.' };
     return { ok: (o.acao === 'del' ? 'Tirei da lista: ' : 'Marquei como comprado: ') + lista + '.' };
   }
+  /* Nota com título por voz. Começa com "título", "o título é", "o título vai ser" (pode vir depois de "nova nota"). O conteúdo começa em "conteúdo", "o conteúdo é", "anota", "anota para mim", "escreve", "o texto é". Sem nenhuma dessas palavras, só o título é salvo. */
+  function gcSepararTituloConteudo(original) {
+    const m = /^\s*(?:por favor[,\s]+)?(?:(?:nova\s+nota|criar\s+nota|crie\s+uma\s+nota|cria\s+uma\s+nota|nota)[\s,.:;-]+)?(?:com\s+)?(?:o\s+)?t[íi]tulo(?:\s+(?:é|vai\s+ser|ser[áa]|seria|fica)(?=[\s,.:;]|$))?[\s,.:;-]*([\s\S]*)$/i.exec(String(original || ''));
+    if (!m) return null;
+    const resto = m[1].trim();
+    const corte = /[\s,.;:]*(?:^|\s)(?:(?:o\s+)?conte[úu]do(?:\s+(?:é|vai\s+ser|ser[áa]|seria))?|anota(?:\s+(?:para|pra)\s+mim)?(?:\s+que)?|anote(?:\s+(?:para|pra)\s+mim)?(?:\s+que)?|escreve(?:\s+(?:para|pra)\s+mim)?|escreva|(?:o\s+)?texto(?:\s+(?:é|vai\s+ser))?)(?=[\s,.:;]|$)[\s,.:;-]*/i.exec(resto);
+    const limpa = (s) => s.replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '');
+    const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+    const titulo = limpa(corte ? resto.slice(0, corte.index) : resto);
+    const conteudo = limpa(corte ? resto.slice(corte.index + corte[0].length) : '');
+    if (!titulo) return null;
+    return { titulo: cap(titulo).slice(0, 200), conteudo: cap(conteudo) };
+  }
+  async function gcSalvarNotaComTitulo(tc) {
+    const p = tc.conteudo ? gcInterpretarNota(tc.conteudo) : { texto: '', data: '', hora: '' };
+    const texto = (p.texto || tc.conteudo || '').slice(0, 500);
+    const nota = { 'ID': crypto.randomUUID(), 'Título': tc.titulo, 'Nota': texto, 'Data': p.data || '', 'Horário': p.hora || '', 'Status': 'Pendente', 'Cor': '', 'Agendamento': '', 'Aviso': '', 'Agenda ID': '', 'Pós-op ID': '' };
+    gcOk(await window.gcSb.from('notas').insert(gcParaBanco('Notas', nota)), 'Notas');
+    return { ok: 'Nota criada: ' + tc.titulo.slice(0, 60) + (tc.titulo.length > 60 ? '…' : '') };
+  }
   async function gcExecutarOrdem(original) {
     const oLista = gcOrdemLista(original);
     if (oLista) return gcAplicarLista(oLista);
@@ -126,6 +146,8 @@
       let dl = null; try { dl = JSON.parse(String(original).slice(4)); } catch (e) {}
       if (dl) return gcRegistrarLab(dl);
     }
+    const tc = gcSepararTituloConteudo(original);
+    if (tc) return gcSalvarNotaComTitulo(tc);
     const mlab = /^\s*(?:por favor[,\s]+)?laborat[óo]rio\b[\s,.:;-]*(.*)$/i.exec(String(original));
     if (mlab && mlab[1] && mlab[1].indexOf(',') > 0) return gcRegistrarLab(gcLabDoTexto(mlab[1]));
     const p = gcInterpretarNota(original);

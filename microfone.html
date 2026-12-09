@@ -241,7 +241,7 @@
       for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
       textoMic = t.replace(/\s+/g, ' ').trim();
       atualizar();
-      clearTimeout(timer); timer = setTimeout(() => { if (rec && ativo) { try { rec.stop(); } catch (x) {} finalizar(); } }, 1300);
+      clearTimeout(timer); timer = setTimeout(() => { if (rec && ativo) { try { rec.stop(); } catch (x) {} finalizar(); } }, 2500);
     };
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { cancelado = true; mostrar('Microfone bloqueado', 'Clique no cadeado ao lado do endereço e permita o microfone. Depois toque no botão do microfone.', 'erro'); }

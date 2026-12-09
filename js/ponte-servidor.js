@@ -48,7 +48,33 @@
     }
   }
 
+  /* Corretor simples do texto falado: tira "ééé/hum", palavras repetidas e espaços sobrando; ajusta termos que o reconhecimento de voz erra; põe maiúscula no início e ponto final. */
+  const GC_TROCAS_VOZ = [
+    [/\bpos\s+operat[oó]rio\b/gi, 'pós-operatório'],
+    [/\bp[oó]s[\s-]operat[oó]rio\b/gi, 'pós-operatório'],
+    [/\bpre\s+operat[oó]rio\b/gi, 'pré-operatório'],
+    [/\bor[cç]amento\b/gi, 'orçamento'],
+    [/\bendodoncia\b/gi, 'endodontia'],
+    [/\bortodoncia\b/gi, 'ortodontia'],
+    [/\bperiodoncia\b/gi, 'periodontia'],
+    [/\bradiografia\s+panor[aâ]mica\b/gi, 'radiografia panorâmica']
+  ];
+  function gcCorrigirTexto(texto) {
+    let t = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (!t) return t;
+    t = t.replace(/(^|\s)(?:[eé]{2,}|h?u?m{2,}|hum|ahn|an{2,}|hã|er+)(?=[\s,.;!?]|$)/gi, ' ');
+    for (let i = 0; i < 3; i++) t = t.replace(/\b([A-Za-zÀ-ÿ]{2,})(\s+\1)+\b/gi, '$1');
+    GC_TROCAS_VOZ.forEach(r => { t = t.replace(r[0], r[1]); });
+    t = t.replace(/\s+([,.;:!?])/g, '$1').replace(/\s+/g, ' ').trim();
+    if (!t) return t;
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    if (!/[.!?…]$/.test(t)) t += '.';
+    return t;
+  }
+  window.gcCorrigirTexto = gcCorrigirTexto;
+
   async function gcProcessarFala(textoBruto) {
+    textoBruto = gcCorrigirTexto(textoBruto);
     const ordens = await gcOrdensComIA(textoBruto);
     if (!ordens.length) return;
     const ok = [], rev = [];
