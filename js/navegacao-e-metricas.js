@@ -207,7 +207,7 @@ chave: 'notas-dia', titulo: 'Notas do dia', icone: '✎', cor: '#C98A2B', unidad
 itens: [
 { t: 'Notas para hoje', smart: 'notasDia' }
 ],
-previaFn: (ref) => notasDoDia(ref).slice(0, 2).map(r => String(r['Nota'] || ''))
+previaFn: (ref) => notasDoDia(ref).slice(0, 2).map(r => String(r['Título'] || r['Nota'] || ''))
 };
 function presencaPendente(ref) {
 const limite = adicionarDiasISO(ref, -30);

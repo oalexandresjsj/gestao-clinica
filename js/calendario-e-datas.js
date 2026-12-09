@@ -149,9 +149,6 @@ return iso !== '' && iso < dataHojeISO();
 function igual(valor, comparacao) {
 return String(valor || '').trim().toLowerCase() === comparacao.toLowerCase();
 }
-const CORES_NOTA = ['#FFFFFF', '#FAAFA8', '#F39F76', '#FFF8B8', '#E2F6D3', '#B4DDD3', '#D4E4ED', '#AECCDC', '#D3BFDB', '#F6E2DD', '#E9E3D4', '#EFEFF1'];
-const NOMES_COR = ['Padrão', 'Coral', 'Pêssego', 'Areia', 'Hortelã', 'Sálvia', 'Neblina', 'Nuvem', 'Lavanda', 'Argila', 'Giz', 'Grafite'];
-let notaPaletaAberta = null;
 const ICONE_NOTA = {
 mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
 ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.700 2.700L16 9.500"/></svg>',

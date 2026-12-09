@@ -21,11 +21,11 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Nunito:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/principal.css?v=20261208e">
+<link rel="stylesheet" href="css/principal.css?v=20261208f">
 
 <link rel="stylesheet" href="css/extras.css?v=20261205a">
 <link rel="stylesheet" id="gcMobile" href="css/celular.css?v=20261204b">
-<link rel="stylesheet" id="gcPrefs" href="css/tema-e-preferencias.css?v=20261208a">
+<link rel="stylesheet" id="gcPrefs" href="css/tema-e-preferencias.css?v=20261208b">
 <link rel="stylesheet" href="css/laboratorios.css?v=20261204a"><link rel="stylesheet" href="css/agenda-pc.css?v=20261208a"><link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js">
 <link rel="manifest" href="manifest.webmanifest">
@@ -292,21 +292,6 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <div class="orc-barra" id="orcBarra" style="display:none"></div>
 <div class="orc-grade" id="orcGrade" style="display:none"></div>
 <div id="notasPainel" style="display:none">
-<div class="keep-criar" id="keepCriar">
-<div class="keep-criar-fechado" id="keepFechado" onclick="abrirCriarNota()">
-<span>Criar uma nota...</span>
-<button type="button" class="keep-ic" title="Falar uma nota" onclick="event.stopPropagation(); alternarMic()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-</div>
-<div class="keep-criar-aberto" id="keepAberto">
-<textarea id="keepTexto" rows="2" placeholder="Criar uma nota..." oninput="previaCriarNota()"></textarea>
-<div id="keepPrevia" style="min-height:22px"></div>
-<div class="keep-criar-rodape">
-<div class="keep-lembrete"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><input type="date" id="keepData"><input type="time" id="keepHora"></div>
-<button type="button" class="keep-fechar" onclick="fecharCriarNota()">Fechar</button>
-</div>
-<div class="keep-dica">Dica: aperte Windows + H para ditar. Data e hora ditas (ex.: "amanhã às 15h") são reconhecidas.</div>
-</div>
-</div>
 <div id="notasLista"></div>
 </div>
 <div class="bol-relatorio" id="boletosRelatorio"></div>
@@ -400,13 +385,13 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <script src="js/modo-teste.js?v=20261204a"></script>
 <script src="js/login.js?v=20261205a"></script>
 <script src="js/config-abas.js?v=20261208b"></script>
-<script src="js/dados-supabase.js?v=20261208b"></script>
+<script src="js/dados-supabase.js?v=20261208c"></script>
 <script src="js/agendar-por-texto.js?v=20261204a"></script>
-<script src="js/voz-ordens.js?v=20261204a"></script>
+<script src="js/voz-ordens.js?v=20261208a"></script>
 <script src="js/ponte-servidor.js?v=20261205a"></script>
 <script src="js/busca-pacientes.js?v=20261204a"></script>
 <script src="js/agendamento-novo.js?v=20261204a"></script>
-<script src="js/navegacao-e-metricas.js?v=20261208b"></script>
+<script src="js/navegacao-e-metricas.js?v=20261208c"></script>
 <script src="js/mensagens-e-boletos.js?v=20261204a"></script>
 <script src="js/agenda-grade.js?v=20261208a"></script>
 <script src="js/agenda-arrastar.js?v=20261204a"></script>
@@ -417,12 +402,13 @@ f.textContent = 'ERRO NO APP: ' + (e && e.message ? e.message : '') + (e && e.li
 <script src="js/painel-hoje.js?v=20261208a"></script>
 <script src="js/tabela-modulos.js?v=20261208c"></script>
 <script src="js/modal-cadastro.js?v=20261208c"></script>
-<script src="js/calendario-e-datas.js?v=20261208a"></script>
-<script src="js/notas.js?v=20261208a"></script>
+<script src="js/calendario-e-datas.js?v=20261208b"></script>
+<script src="js/notas.js?v=20261208b"></script>
 <script src="js/microfone-e-relatorio.js?v=20261204b"></script>
 <script src="js/utilidades.js?v=20261204a"></script>
-<script src="js/preferencias.js?v=20261205a"></script><script src="js/agenda-pc.js?v=20261205a"></script><script src="js/laboratorios.js?v=20261204a"></script><script src="js/celular.js?v=20261204b"></script><script src="js/permissoes.js?v=20261204a"></script><script src="js/sincronizacao.js?v=20261204a"></script>
+<script src="js/preferencias.js?v=20261205a"></script><script src="js/agenda-pc.js?v=20261205a"></script><script src="js/laboratorios.js?v=20261204a"></script><script src="js/celular.js?v=20261204b"></script><script src="js/permissoes.js?v=20261204a"></script><script src="js/sincronizacao.js?v=20261208a"></script>
 <!-- ===== Perfil individual do paciente (abre ao clicar no nome) ===== -->
 <link rel="stylesheet" href="css/perfil-paciente.css?v=20261204a">
-<script src="js/perfil-paciente.js?v=20261208b"></script></body>
+<link rel="stylesheet" href="css/notas.css?v=20261208a">
+<script src="js/perfil-paciente.js?v=20261208c"></script></body>
 </html>

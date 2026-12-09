@@ -12,6 +12,7 @@
     if (document.hidden) return true;
     if (document.querySelector('.modal-overlay.show, #dlgFundo, #gcLabs, #gcPed, #gcPerfil, #gcMicBox')) return true;
     try { if (typeof gravacoesPendentes !== 'undefined' && Object.keys(gravacoesPendentes).some(function(k){ return gravacoesPendentes[k] > 0; })) return true; } catch(e){}
+    try { if (typeof window.gcNotasOcupado === 'function' && window.gcNotasOcupado()) return true; } catch(e){}   /* nota sendo editada ou salva */
     return false;
   }
   function tentar(){
@@ -23,7 +24,11 @@
   }
   function agendar(ms){ if (timer) clearTimeout(timer); timer = setTimeout(tentar, ms); }
 
-  function onMudanca(){ tEvento = Date.now(); agendar(1200); }
+  function onMudanca(ev){
+    /* gravação de nota feita neste aparelho (salvamento automático): não precisa recarregar tudo */
+    try { if (typeof window.gcNotasEco === 'function' && window.gcNotasEco(ev)) return; } catch(e){}
+    tEvento = Date.now(); agendar(1200);
+  }
   window.gcSessao.then(function(){
     var sb = window.gcSb; if (!sb || !sb.channel) return;
     try {

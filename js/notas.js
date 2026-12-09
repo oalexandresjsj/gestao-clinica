@@ -119,7 +119,7 @@ const ESTADOS_NOTA_PENDENTE = ['Confirmar paciente novo', 'Sem vaga', 'Revisar']
 function notasDoDia(ref) {
 const hoje = dataHojeISO();
 return (dados['Notas'] || []).filter(r => {
-if (igual(r['Status'], 'Feita')) return false;
+if (igual(r['Status'], 'Feita') || r['Excluída em'] || r['Arquivada em']) return false;
 const d = converterParaISO(r['Data']);
 if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || '')) && ref === hoje) return true;
 if (!d) return false;
@@ -144,7 +144,7 @@ urgente: st === 'Sem vaga', aba: 'Notas', id: r.ID,
 acao: confirmar ? 'confirmarNovoNota' : '', titleAcao: 'Sim, é paciente novo: cadastrar e agendar',
 acao2: confirmar ? '' : 'tentarAgendarNota', icone2: '↻', titleAcao2: 'Tentar agendar de novo',
 tag: confirmar ? 'Confirmar' : (st === 'Sem vaga' ? 'Sem vaga' : 'Revisar'), tagClass: st === 'Sem vaga' ? 'atraso' : 'lembrete',
-titulo: String(r['Nota'] || ''),
+titulo: String(r['Título'] || r['Nota'] || ''),
 descricao: String(r['Aviso'] || '')
 };
 }
@@ -154,7 +154,7 @@ return {
 urgente: atrasada, aba: 'Notas', id: r.ID,
 acao: 'concluirNota', titleAcao: 'Marcar como feita',
 tag: atrasada ? 'Atrasada' : 'Nota', tagClass: atrasada ? 'atraso' : 'lembrete',
-titulo: String(r['Nota'] || ''),
+titulo: String(r['Título'] || r['Nota'] || ''),
 descricao: rotuloDataNota(r, ref)
 };
 }
@@ -168,206 +168,776 @@ if (st === 'Desmarcado' || st === 'Remarcado') return '<div class="keep-ag ok" o
 if (st === 'Confirmar paciente novo') return '<div class="keep-ag atencao" onclick="event.stopPropagation()">' + aviso + '<div class="keep-ag-botoes">' + btn('Sim, é paciente novo', 'confirmarNovoPacienteNota', true) + btn('Não', 'descartarAgendamentoNota') + '</div></div>';
 return '<div class="keep-ag atencao" onclick="event.stopPropagation()">' + aviso + '<div class="keep-ag-botoes">' + btn('Tentar de novo', 'tentarAgendarNota', true) + btn('Ignorar', 'descartarAgendamentoNota') + '</div></div>';
 }
-function ordenarNotas(lista) {
-return lista.slice().sort((a, b) => {
-const fa = igual(a['Status'], 'Feita') ? 1 : 0, fb = igual(b['Status'], 'Feita') ? 1 : 0;
-if (fa !== fb) return fa - fb;
-const da = converterParaISO(a['Data']) || '9999-12-31', db = converterParaISO(b['Data']) || '9999-12-31';
-if (da !== db) return da.localeCompare(db);
-return normalizarHora(a['Horário']).localeCompare(normalizarHora(b['Horário']));
-});
+/* ===================== NOTAS — tela nova (barra lateral, lista e editor) ===================== */
+// Estado da tela. A nota aberta no editor fica em NT.ed (ver ntAbrir).
+const NT = { filtro: 'todas', ed: null, recuperou: false, tDash: null };
+const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
+const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
+const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
+const NT_FILTROS = [['todas', 'Todas as notas'], ['hoje', 'Para hoje'], ['feitas', 'Concluídas'], ['lixeira', 'Lixeira']];
+
+function ntEl(id) { return document.getElementById(id); }
+function ntApagada(r) { return !!r['Excluída em']; }
+function ntArquivada(r) { return !!r['Arquivada em']; }
+function ntFeita(r) { return igual(r['Status'], 'Feita'); }
+function ntPorId(id) { return (dados['Notas'] || []).find(r => String(r.ID) === String(id)) || null; }
+function ntSoVer() { return document.body.classList.contains('gc-ro'); }
+
+// ---------- texto: título, resumo e Markdown simples ----------
+function ntTextoPuro(md) {
+  return String(md || '')
+    .replace(/^\s*#{1,3}\s+/gm, '')
+    .replace(/^\s*[-*•]\s*\[[ xX]\]\s*/gm, '')
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '')
+    .replace(/\[([^\]\n]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1');
 }
-let notasPeriodo = 'todas', notasMes = null;
+function ntTitulo(r) {
+  const t = String(r['Título'] || '').trim();
+  if (t) return t;
+  const prim = ntTextoPuro(String(r['Nota'] || '').trim().split(/\n/)[0]).trim();
+  return prim ? (prim.length > 80 ? prim.slice(0, 80).trim() + '…' : prim) : 'Sem título';
+}
+function ntResumo(r) {
+  const corpo = String(r['Nota'] || '');
+  const txt = String(r['Título'] || '').trim() ? corpo : corpo.split(/\n/).slice(1).join('\n');   // nota sem título: a 1ª linha já é o título
+  return ntTextoPuro(txt).replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+function ntContaTarefas(md) {
+  const todas = String(md || '').match(/^\s*[-*•]\s*\[[ xX]\]/gm) || [];
+  const ok = String(md || '').match(/^\s*[-*•]\s*\[[xX]\]/gm) || [];
+  return todas.length ? { ok: ok.length, total: todas.length } : null;
+}
+function ntUrlSegura(u) {
+  u = String(u || '').trim();
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(u)) return u;
+  if (/^www\./i.test(u)) return 'https://' + u;
+  return '';   // javascript:, data: e outros ficam como texto
+}
+function ntEnfase(h) {
+  return h.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<em>$2</em>');
+}
+function ntInline(bruto) {
+  const guarda = [];
+  const marca = (html) => '\u0001' + (guarda.push(html) - 1) + '\u0002';
+  let s = String(bruto || '').replace(/[\u0001\u0002]/g, '');
+  s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, t, u) => {
+    const url = ntUrlSegura(u);
+    return url ? marca('<a href="' + escaparAtributo(url) + '" target="_blank" rel="noopener noreferrer">' + ntEnfase(escaparHTML(t)) + '</a>') : m;
+  });
+  s = s.replace(/\bhttps?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/g, (m) => marca('<a href="' + escaparAtributo(m) + '" target="_blank" rel="noopener noreferrer">' + escaparHTML(m) + '</a>'));
+  s = ntEnfase(escaparHTML(s));
+  return s.replace(/\u0001(\d+)\u0002/g, (m, i) => guarda[Number(i)] || '');
+}
+// Markdown simples -> HTML seguro (todo texto passa por escaparHTML)
+function ntMarkdown(md) {
+  const linhas = String(md || '').replace(/\r/g, '').split('\n');
+  let h = '', lista = null;
+  const fechar = () => { if (lista) { h += lista === 'ol' ? '</ol>' : '</ul>'; lista = null; } };
+  const abrir = (tipo) => { if (lista !== tipo) { fechar(); h += tipo === 'ol' ? '<ol>' : (tipo === 'tarefa' ? '<ul class="nt2-tarefas">' : '<ul>'); lista = tipo; } };
+  linhas.forEach((l, i) => {
+    let m;
+    if ((m = /^\s*[-*•]\s*\[([ xX])\]\s*(.*)$/.exec(l))) {
+      abrir('tarefa');
+      const ok = m[1].toLowerCase() === 'x';
+      h += '<li class="nt2-tarefa' + (ok ? ' ok' : '') + '"><button type="button" class="nt2-ck" data-linha="' + i + '" title="' + (ok ? 'Desmarcar' : 'Marcar') + '">' + (ok ? '✓' : '') + '</button><span>' + ntInline(m[2]) + '</span></li>';
+    } else if ((m = /^\s*[-*•]\s+(.*)$/.exec(l))) { abrir('ul'); h += '<li>' + ntInline(m[1]) + '</li>'; }
+    else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { abrir('ol'); h += '<li>' + ntInline(m[1]) + '</li>'; }
+    else if ((m = /^(#{1,3})\s+(.*)$/.exec(l))) { fechar(); const n = m[1].length + 1; h += '<h' + n + '>' + ntInline(m[2]) + '</h' + n + '>'; }
+    else if (!l.trim()) { fechar(); h += '<div class="nt2-esp"></div>'; }
+    else { fechar(); h += '<p>' + ntInline(l) + '</p>'; }
+  });
+  fechar();
+  return h;
+}
+function ntQuando(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const hojeISO = dataHojeISO();
+  const p = (n) => String(n).padStart(2, '0');
+  const diaISO = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  if (diaISO === hojeISO) return p(d.getHours()) + ':' + p(d.getMinutes());
+  if (diaISO === adicionarDiasISO(hojeISO, -1)) return 'Ontem';
+  return d.getDate() + ' ' + MESES_NOTA[d.getMonth()].slice(0, 3) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+}
 const MESES_NOTA = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-// Cores vivas dos cartões (as antigas de CORES_NOTA continuam valendo para notas que já têm cor salva)
-const CORES_VIVAS_NOTA = ['#FFC86B', '#FF9F7A', '#C3A6F7', '#7FD6F0', '#E4EE8A', '#8FE0B8', '#FFB3C7'];
-const NOMES_VIVAS_NOTA = ['Amarelo', 'Laranja', 'Lilás', 'Azul', 'Limão', 'Menta', 'Rosa'];
-const CORES_PADRAO_NOTA = CORES_VIVAS_NOTA.slice(0, 5);
-function somarDiasNota(iso, n) {
-const [a, m, d] = iso.split('-').map(Number);
-return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+
+// ---------- rascunho local (protege o texto sem internet ou se o app fechar) ----------
+function ntGuardarRascunho(ed) {
+  try { localStorage.setItem(NT_RASC + ed.id, JSON.stringify({ id: ed.id, novo: ed.novo, base: ed.base, campos: ed.campos, em: Date.now() })); } catch (e) {}
 }
-function notaNoPeriodo(r, per, hoje) {
-if (per === 'todas') return true;
-const d = converterParaISO(r['Data']);
-if (!d) return true;
-const feita = igual(r['Status'], 'Feita');
-if (per === 'hoje') return feita ? d === hoje : d <= hoje;
-if (per === 'semana') { const ini = inicioDaSemanaISO(hoje), fim = somarDiasNota(ini, 6); return feita ? (d >= ini && d <= fim) : d <= fim; }
-if (per === 'mes') return d.slice(0, 7) === (notasMes || hoje.slice(0, 7));
-return true;
+function ntLerRascunho(id) { try { return JSON.parse(localStorage.getItem(NT_RASC + id) || 'null'); } catch (e) { return null; } }
+function ntLimparRascunho(id) { try { localStorage.removeItem(NT_RASC + id); } catch (e) {} }
+function ntRascunhos() {
+  const lista = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf(NT_RASC) === 0) { const d = ntLerRascunho(k.slice(NT_RASC.length)); if (d && d.id && d.campos) lista.push(d); }
+    }
+  } catch (e) {}
+  return lista;
 }
-function corDaNota(r) {
-const c = String(r['Cor'] || '').toUpperCase();
-if ((CORES_VIVAS_NOTA.includes(c) || CORES_NOTA.includes(c)) && c !== '#FFFFFF') return c;
-if (igual(r['Status'], 'Feita')) return '#E3E6EC';
-if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''))) return '#FF9F7A';
-let h = 0; String(r.ID || '').split('').forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) % 997; });
-return CORES_PADRAO_NOTA[h % CORES_PADRAO_NOTA.length];
+function ntMesmoConteudo(a, b) {
+  return String(a['Título'] || '') === String(b['Título'] || '') && String(a['Nota'] || '') === String(b['Nota'] || '') &&
+    (converterParaISO(a['Data']) || '') === (converterParaISO(b['Data']) || '') && normalizarHora(a['Horário']) === normalizarHora(b['Horário']);
 }
-function mudarMesNotas(delta) {
-const base = notasMes || dataHojeISO().slice(0, 7);
-let [a, m] = base.split('-').map(Number);
-m += delta; if (m < 1) { m = 12; a--; } if (m > 12) { m = 1; a++; }
-notasMes = a + '-' + String(m).padStart(2, '0');
-notasPeriodo = 'mes';
-renderizarNotas();
+// Ao abrir a tela: envia rascunhos que ficaram para trás (sem internet, app fechado no meio)
+async function ntRecuperarRascunhos() {
+  if (NT.recuperou || !window.gcSb || !Array.isArray(dados['Notas'])) return;   // só depois que as notas carregaram
+  NT.recuperou = true;
+  for (const d of ntRascunhos()) {
+    if (NT.ed && NT.ed.id === d.id) continue;
+    const reg = ntPorId(d.id);
+    try {
+      if (!reg && d.novo) {
+        if (!String(d.campos['Título'] || '').trim() && !String(d.campos['Nota'] || '').trim()) { ntLimparRascunho(d.id); continue; }
+        const linha = Object.assign({ ID: d.id, 'Status': 'Pendente', 'Cor': '', 'Agendamento': '', 'Aviso': '', 'Agenda ID': '', 'Pós-op ID': '' }, d.campos);
+        ntEcos[d.id] = 1;
+        const r = await window.gcSb.from('notas').insert(gcParaBanco('Notas', linha)).select('*').maybeSingle();
+        if (r.error) throw r.error;
+        if (r.data) { (dados['Notas'] = dados['Notas'] || []).push(gcParaTela('Notas', r.data)); ntLimparRascunho(d.id); mostrarToast('Rascunho recuperado: ' + ntTitulo(d.campos)); }
+      } else if (reg && Number(reg['Versão']) === Number(d.base)) {
+        if (ntMesmoConteudo(reg, d.campos)) { ntLimparRascunho(d.id); continue; }
+        ntEcos[d.id] = Number(d.base) + 1;
+        const r = await window.gcSb.from('notas').update(gcParaBanco('Notas', d.campos)).eq('id', d.id).eq('versao', d.base).select('*').maybeSingle();
+        if (r.error) throw r.error;
+        if (r.data) { Object.assign(reg, gcParaTela('Notas', r.data)); ntLimparRascunho(d.id); mostrarToast('Rascunho salvo: ' + ntTitulo(reg)); }
+      }
+      // versão diferente ou nota apagada: o rascunho fica guardado e aparece ao abrir a nota
+    } catch (e) { console.warn('Rascunho de nota não enviado agora', e); }
+  }
+  ntRenderItens();
 }
-function tituloCorpoNota(texto) {
-const bruto = String(texto || '').trim();
-if (!bruto) return { t: '', c: '' };
-let m = bruto.match(/^t[ií]tulo\s*[:\-–]\s*([^\n]+?)\s*(?:\n+([\s\S]*))?$/i);
-if (m) return { t: m[1].trim(), c: (m[2] || '').trim() };
-const linhas = bruto.split(/\n/);
-const primeira = linhas[0].trim();
-if (linhas.length > 1 && primeira.length <= 70 && !/[.!?]$/.test(primeira)) return { t: primeira, c: linhas.slice(1).join('\n').trim() };
-const tg = gerarTituloNota(bruto);
-return { t: tg, c: tg.replace(/…$/, '') === bruto.replace(/[.!?\s]+$/, '') ? '' : bruto };
-}
-function gerarTituloNota(texto) {
-let p = String(texto).replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s|\s[-–—]\s/)[0].replace(/[.!?:;,\s]+$/, '');
-const ini = /^(?:(?:lembrar|lembre-?me|lembrete|anotar|n[aã]o esquecer|preciso|precisamos|tenho que|tenho de|temos que|precisa|[eé] preciso|nota|ah|ent[aã]o|olha|oi|bom dia)(?:\s+(?:de|que|para|pra|a|o))?[:,]?\s+)+/i;
-const sem = p.replace(ini, '');
-if (sem.length >= 3) p = sem;
-const pal = p.split(' ');
-let t = pal.slice(0, 6).join(' ');
-if (pal.length > 6) t = t.replace(/\s+(?:de|da|do|das|dos|e|para|pra|com|a|o|as|os|em|no|na|à|às|ao|aos|um|uma)$/i, '') + '…';
-return t.charAt(0).toUpperCase() + t.slice(1);
-}
-function notaEhLista(raw) {
-const L = String(raw || '').split(/\n/);
-const corpo = L.slice(1).filter(l => l.trim());
-if (!corpo.length) return false;
-if (corpo.some(l => /^\s*[-*•]\s*\[[ xX]\]/.test(l))) return true;
-return (/lista|compras/i.test(L[0]) && L[0].length <= 70) || (corpo.length >= 2 && corpo.every(l => /^\s*[-*•]\s/.test(l)));
-}
-function itensDaNota(raw) {
-const L = String(raw || '').split(/\n/);
-return { titulo: L[0] || '', itens: L.slice(1).filter(l => l.trim()).map(l => { const m = /^\s*[-*•]\s*(?:\[([ xX])\]\s*)?(.*)$/.exec(l); return { txt: (m ? m[2] : l).trim(), ok: !!(m && m[1] && m[1].toLowerCase() === 'x') }; }) };
-}
-function textoDaLista(L) { return [L.titulo].concat(L.itens.map(x => '- [' + (x.ok ? 'x' : ' ') + '] ' + x.txt)).join('\n'); }
-function htmlItensNota(r, id) {
-const L = itensDaNota(r['Nota']);
-let h = L.itens.map((x, k) => '<div class="nt-it' + (x.ok ? ' ok' : '') + '" onclick="event.stopPropagation(); alternarItemNota(\'' + id + '\', ' + k + ')"><button type="button" class="nt-ck">' + (x.ok ? '✓' : '') + '</button><span class="t">' + escaparHTML(x.txt) + '</span></div>').join('');
-if (L.itens.some(x => x.ok)) h += '<button type="button" class="nt-limpar" onclick="event.stopPropagation(); limparItensNota(\'' + id + '\')">Limpar marcados</button>';
-return h;
-}
-function alternarItemNota(id, k) {
-const reg = (dados['Notas'] || []).find(x => String(x.ID) === String(id)); if (!reg) return;
-const L = itensDaNota(reg['Nota']); if (!L.itens[k]) return;
-L.itens[k].ok = !L.itens[k].ok;
-salvarAlteracaoRapida('Notas', reg, { 'Nota': textoDaLista(L) });
-}
-function limparItensNota(id) {
-const reg = (dados['Notas'] || []).find(x => String(x.ID) === String(id)); if (!reg) return;
-const L = itensDaNota(reg['Nota']); L.itens = L.itens.filter(x => !x.ok);
-salvarAlteracaoRapida('Notas', reg, { 'Nota': textoDaLista(L) });
-}
-function dataCurtaNota(iso) {
-const [a, m, d] = iso.split('-').map(Number);
-return d + ' ' + MESES_NOTA[m - 1].slice(0, 3) + (String(a) !== dataHojeISO().slice(0, 4) ? ' ' + a : '');
-}
+
+// ---------- tempo real: avisos para js/sincronizacao.js ----------
+window.gcNotasEco = function (ev) {
+  if (!ev || ev.table !== 'notas' || !ev.new || ev.eventType === 'DELETE') return false;
+  const id = ev.new.id;
+  if (ntEcos[id] !== undefined && Number(ntEcos[id]) === Number(ev.new.versao)) { delete ntEcos[id]; return true; }
+  return false;
+};
+window.gcNotasOcupado = function () {
+  const ed = NT.ed;
+  if (!ed) return false;
+  if (ed.salvando) return true;
+  return ed.sujo && !ed.conflito && Date.now() - (ed.tDigitou || 0) < 15000;
+};
+
+// ---------- tela: esqueleto, barra lateral e lista ----------
 function renderizarNotas() {
-const el = document.getElementById('notasLista');
-const hoje = dataHojeISO();
-const busca = pacNormaliza(document.getElementById('searchInput').value);
-const todas = dados['Notas'] || [];
-const ehFeita = r => igual(r['Status'], 'Feita');
-const lista = ordenarNotas(todas.filter(r => {
-if (!notaNoPeriodo(r, notasPeriodo, hoje)) return false;
-return !busca || pacNormaliza(r['Nota']).includes(busca);
-}));
-const mesRef = notasMes || hoje.slice(0, 7);
-const mesTxt = MESES_NOTA[Number(mesRef.slice(5)) - 1] + ' ' + mesRef.slice(0, 4);
-const tabs = '<div class="nt-tabs">' + [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês'], ['todas', 'Todas']].map(([k, rot]) => '<button type="button" class="' + (notasPeriodo === k ? 'ativa' : '') + '" onclick="definirPeriodoNotas(\'' + k + '\')">' + rot + '</button>').join('') + '</div>';
-let h = '<div class="nt">' +
-'<div class="nt-cab"><h1>Notas</h1>' +
-'<div class="nt-cab-acoes">' + tabs +
-(notasPeriodo === 'mes' ? '<div class="nt-mes"><button type="button" onclick="mudarMesNotas(-1)" title="Mês anterior">‹</button><span>' + mesTxt + '</span><button type="button" onclick="mudarMesNotas(1)" title="Próximo mês">›</button></div>' : '') +
-'<button type="button" class="nt-bola claro" title="Nota por voz" onclick="alternarMic()">' + ICONE_NOTA.mic + '</button>' +
-'<button type="button" class="nt-bola" title="Nova nota" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>' +
-'</div></div>' +
-'<div class="nt-grade">';
-h += lista.map(r => {
-const feita = ehFeita(r);
-const d = converterParaISO(r['Data']);
-const atrasada = !feita && d && d < hoje;
-const id = escaparAtributo(r.ID);
-const paleta = notaPaletaAberta === String(r.ID);
-const ehLista = notaEhLista(r['Nota']);
-let titulo, corpo = '', contagem = '';
-if (ehLista) {
-const L = itensDaNota(r['Nota']);
-titulo = L.titulo || 'Lista';
-contagem = L.itens.filter(x => x.ok).length + '/' + L.itens.length;
-} else {
-const tc = tituloCorpoNota(r['Nota']);
-titulo = tc.t; corpo = tc.c;
+  const raiz = ntEl('notasLista');
+  if (!raiz) return;
+  if (!ntEl('nt2')) {
+    raiz.innerHTML =
+      '<div class="nt2" id="nt2">' +
+        '<aside class="nt2-lado" id="ntLado"></aside>' +
+        '<section class="nt2-lista">' +
+          '<div class="nt2-rapida">' +
+            '<input type="text" id="ntRapida" maxlength="500" placeholder="Nota rápida… (Enter para salvar)" autocomplete="off" onkeydown="ntRapidaTecla(event)">' +
+            '<button type="button" class="nt2-bola claro" title="Nota por voz" onclick="alternarMic()">' + ICONE_NOTA.mic + '</button>' +
+          '</div>' +
+          '<div class="nt2-lista-cab" id="ntListaCab"></div>' +
+          '<div class="nt2-itens" id="ntItens"></div>' +
+        '</section>' +
+        '<section class="nt2-editor" id="ntEditor"></section>' +
+      '</div>';
+    if (NT.ed) ntMontarEditor(NT.ed); else ntEditorVazio();
+  }
+  ntRenderLado();
+  ntRenderItens();
+  ntSincronizarEditor();
+  ntRecuperarRascunhos();
 }
-const hora = horaAmigavel(r['Horário']);
-const quando = (d ? dataCurtaNota(d) : '') + (d && hora ? ', ' : '') + (hora || '');
-const cor = corDaNota(r);
-const corAtual = String(r['Cor'] || '').toUpperCase();
-return '<div class="nt-card' + (feita ? ' feita' : '') + (ehLista ? ' lista' : '') + (paleta ? ' paleta-aberta' : '') + '" style="--cor:' + cor + '" onclick="editarNota(\'' + id + '\')">' +
-'<div class="nt-acoes">' +
-'<button type="button" class="nt-ic" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); alternarNotaFeita(\'' + id + '\')">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '</button>' +
-'<button type="button" class="nt-ic" title="Cor da nota" onclick="event.stopPropagation(); abrirPaletaNota(\'' + id + '\')">' + ICONE_NOTA.cor + '</button>' +
-'<button type="button" class="nt-ic" title="Apagar" onclick="event.stopPropagation(); apagarNota(\'' + id + '\')">' + ICONE_NOTA.lixo + '</button>' +
-'</div>' +
-'<div class="nt-tit">' + escaparHTML(titulo) + '</div>' +
-'<div class="nt-corpo">' + (ehLista ? htmlItensNota(r, id) : escaparHTML(corpo)) + htmlAgendamentoNota(r, id) + '</div>' +
-(paleta ? '<div class="nt-paleta" onclick="event.stopPropagation()">' + CORES_VIVAS_NOTA.map((c, k) => '<button type="button" class="nt-cor' + (c === corAtual ? ' sel' : '') + '" style="--cor:' + c + '" title="' + NOMES_VIVAS_NOTA[k] + '" onclick="mudarCorNota(\'' + id + '\', \'' + c + '\')"></button>').join('') + '</div>' : '') +
-'<div class="nt-pe"><span class="nt-quando' + (atrasada ? ' atrasada' : '') + '">' + escaparHTML(quando) + (contagem ? '<span class="nt-conta">' + contagem + '</span>' : '') + '</span>' +
-'<button type="button" class="nt-edit" title="Editar" onclick="event.stopPropagation(); editarNota(\'' + id + '\')">' + ICONE_NOTA.editar + '</button>' +
-'</div></div>';
-}).join('');
-if (!lista.length) h += '<div class="nt-vazio">' + (busca ? 'Nenhuma nota encontrada.' : 'Nenhuma nota por aqui. Toque em + para criar.') + '</div>';
-h += '</div></div>';
-el.innerHTML = h;
+function ntContar(filtro) {
+  const hoje = dataHojeISO();
+  return (dados['Notas'] || []).filter(r => ntPassaFiltro(r, filtro, hoje)).length;
 }
-function definirPeriodoNotas(k) { notasPeriodo = k; if (k === 'mes' && !notasMes) notasMes = dataHojeISO().slice(0, 7); renderizarNotas(); }
-function abrirPaletaNota(id) {
-notaPaletaAberta = notaPaletaAberta === String(id) ? null : String(id);
-renderizarNotas();
+function ntPassaFiltro(r, filtro, hoje) {
+  if (filtro === 'lixeira') return ntApagada(r);
+  if (ntApagada(r) || ntArquivada(r)) return false;
+  if (filtro === 'feitas') return ntFeita(r);
+  if (filtro === 'hoje') {
+    if (ntFeita(r)) return false;
+    if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''))) return true;
+    const d = converterParaISO(r['Data']);
+    return !!d && d <= hoje;
+  }
+  return true;
 }
-function mudarCorNota(id, cor) {
-const reg = notaPorId(id);
-notaPaletaAberta = null;
-if (!reg) { renderizarNotas(); return; }
-salvarAlteracaoRapida('Notas', reg, { 'Cor': cor });
+function ntRenderLado() {
+  const el = ntEl('ntLado');
+  if (!el) return;
+  el.innerHTML =
+    '<button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button>' +
+    '<nav class="nt2-filtros">' + NT_FILTROS.map(([k, rot]) =>
+      '<button type="button" class="' + (NT.filtro === k ? 'ativo' : '') + '" onclick="ntFiltrar(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContar(k) + '</b></button>'
+    ).join('') + '</nav>';
 }
-function abrirCriarNota() {
-document.getElementById('keepFechado').style.display = 'none';
-document.getElementById('keepAberto').style.display = 'block';
-document.getElementById('keepTexto').focus();
+function ntFiltrar(k) { NT.filtro = k; ntRenderLado(); ntRenderItens(); }
+function ntListaFiltrada() {
+  const hoje = dataHojeISO();
+  const busca = pacNormaliza((ntEl('searchInput') || {}).value || '');
+  const quando = (r) => String(r['Atualizado em'] || r['Criado em'] || '9999');   // recém-criada (ainda sem data do banco) fica no topo
+  return (dados['Notas'] || [])
+    .filter(r => ntPassaFiltro(r, NT.filtro, hoje) && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
+    .sort((a, b) => {
+      if (NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
+      return quando(b).localeCompare(quando(a));
+    });
 }
-function previaCriarNota() {
-const p = interpretarNota(document.getElementById('keepTexto').value);
-const c = [];
-if (p.data) c.push(rotuloDataNota({ 'Data': p.data, 'Horário': p.hora }));
-else if (p.hora) c.push(horaAmigavel(p.hora));
-document.getElementById('keepPrevia').innerHTML = c.map(x => '<span class="keep-chip">' + ICONE_NOTA.relogio + escaparHTML(x) + '</span>').join('');
+function ntRenderItens() {
+  const el = ntEl('ntItens');
+  if (!el) return;
+  const lista = ntListaFiltrada();
+  const rot = (NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '';
+  const cab = ntEl('ntListaCab');
+  if (cab) cab.innerHTML = '<b>' + rot + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>';
+  const lix = NT.filtro === 'lixeira';
+  const hoje = dataHojeISO();
+  el.innerHTML = lista.map(r => {
+    const id = escaparAtributo(r.ID);
+    const sel = NT.ed && String(NT.ed.id) === String(r.ID);
+    const feita = ntFeita(r);
+    const d = converterParaISO(r['Data']);
+    const chips = [];
+    if (d) chips.push('<span class="nt2-chip' + (!feita && d < hoje ? ' atraso' : '') + '">' + ICONE_NOTA.relogio + escaparHTML(rotuloDataNota(r)) + '</span>');
+    const tc = ntContaTarefas(r['Nota']);
+    if (tc) chips.push('<span class="nt2-chip">☑ ' + tc.ok + '/' + tc.total + '</span>');
+    const ag = String(r['Agendamento'] || '');
+    if (ESTADOS_NOTA_PENDENTE.includes(ag)) chips.push('<span class="nt2-chip atraso">' + escaparHTML(ag) + '</span>');
+    else if (ag) chips.push('<span class="nt2-chip ok">' + escaparHTML(ag) + '</span>');
+    if (ntLerRascunho(r.ID)) chips.push('<span class="nt2-chip rasc" title="Há alterações guardadas só neste aparelho">rascunho</span>');
+    const acoes = lix
+      ? '<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
+      : '';
+    const check = lix ? '' : '<button type="button" class="nt2-feito' + (feita ? ' ok' : '') + '" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); ntAlternarFeita(\'' + id + '\')">' + (feita ? '✓' : '') + '</button>';
+    const resumo = ntResumo(r);
+    return '<div class="nt2-item' + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" role="button" tabindex="0" onclick="ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
+      check +
+      '<div class="nt2-item-txt">' +
+        '<div class="nt2-item-topo"><span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span><span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
+        (resumo ? '<div class="nt2-item-res">' + escaparHTML(resumo) + '</div>' : '') +
+        (chips.length ? '<div class="nt2-item-chips">' + chips.join('') + '</div>' : '') +
+        acoes +
+      '</div></div>';
+  }).join('') || '<div class="nt2-vazio">' + (pacNormaliza((ntEl('searchInput') || {}).value || '') ? 'Nenhuma nota encontrada.' : (lix ? 'A lixeira está vazia.' : 'Nenhuma nota por aqui.')) + '</div>';
 }
-function fecharCriarNota() {
-const caixa = document.getElementById('keepTexto');
-const texto = caixa.value.trim();
-const dataEsc = document.getElementById('keepData').value || '';
-const horaEsc = normalizarHora(document.getElementById('keepHora').value);
-document.getElementById('keepAberto').style.display = 'none';
-document.getElementById('keepFechado').style.display = 'flex';
-caixa.value = ''; document.getElementById('keepData').value = ''; document.getElementById('keepHora').value = ''; document.getElementById('keepPrevia').innerHTML = '';
-if (!texto) return;
-const lido = interpretarNota(texto);
-const campos = { 'Nota': texto, 'Data': dataEsc, 'Horário': horaEsc, 'Cor': '' };
-if (!campos['Data'] && lido.data) campos['Data'] = lido.data;
-if (!campos['Horário'] && lido.hora) campos['Horário'] = lido.hora;
-if ((lido.data || lido.hora) && lido.texto && (!dataEsc || !horaEsc)) campos['Nota'] = lido.texto;
-criarNota(campos);
+
+// ---------- criação rápida (mantém o agendamento por texto) ----------
+function ntRapidaTecla(e) {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  const caixa = e.target, texto = caixa.value.trim();
+  if (!texto) return;
+  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  caixa.value = '';
+  const lido = interpretarNota(texto);
+  const campos = { 'Nota': texto, 'Data': lido.data || '', 'Horário': lido.hora || '', 'Cor': '' };
+  if ((lido.data || lido.hora) && lido.texto) campos['Nota'] = lido.texto;
+  criarNota(campos);
 }
-document.addEventListener('click', (e) => {
-const aberto = document.getElementById('keepAberto');
-if (aberto && aberto.style.display === 'block' && !document.getElementById('keepCriar').contains(e.target)) fecharCriarNota();
+
+// ---------- editor ----------
+function editarNota(id) {
+  const pag = ntEl('page-module');
+  if (abaAtual !== 'Notas' || !pag || !pag.classList.contains('active')) abrirPagina('Notas');
+  if (id) ntAbrir(id); else ntNova();
+}
+function ntNovoEd(id, novo, reg) {
+  return {
+    id: String(id), novo: novo, base: reg ? Number(reg['Versão']) || 1 : 1,
+    campos: { 'Título': reg ? String(reg['Título'] || '') : '', 'Nota': reg ? String(reg['Nota'] || '') : '', 'Data': reg ? (converterParaISO(reg['Data']) || '') : '', 'Horário': reg ? normalizarHora(reg['Horário']) : '' },
+    extra: {}, sujo: false, salvando: false, pendente: false, conflito: null, estado: '', timer: null, tDigitou: 0, modo: 'editar', tentativas: 0, orig: null
+  };
+}
+function ntCriarEd(id, novo, reg) {
+  const ed = ntNovoEd(id, novo, reg);
+  ed.orig = Object.assign({}, ed.campos);   // conteúdo como está no banco (base para saber se houve conflito de texto)
+  return ed;
+}
+function ntTrocarPara(ed) {
+  const ant = NT.ed;
+  if (ant && ant !== ed && (ant.sujo || ant.salvando)) ntSalvar(ant);   // salva a anterior antes de trocar
+  if (ant && ant.timer) { clearTimeout(ant.timer); ant.timer = null; }
+  NT.ed = ed;
+  ntMontarEditor(ed);
+  ntRenderItens();
+}
+function ntNova() {
+  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (NT.filtro === 'lixeira' || NT.filtro === 'feitas') { NT.filtro = 'todas'; ntRenderLado(); }
+  const ed = ntCriarEd(crypto.randomUUID(), true, null);
+  ntTrocarPara(ed);
+  const t = ntEl('ntTitulo'); if (t) t.focus();
+}
+function ntAbrir(id) {
+  if (String(id).startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return; }
+  if (NT.ed && String(NT.ed.id) === String(id)) { ntMostrarEditorCelular(); return; }
+  const reg = ntPorId(id);
+  if (!reg) { mostrarToast('Nota não encontrada.'); return; }
+  const ed = ntCriarEd(id, false, reg);
+  const rasc = ntLerRascunho(id);
+  if (rasc && !ntMesmoConteudo(reg, rasc.campos)) {
+    if (Number(rasc.base) === ed.base) { ed.campos = Object.assign({}, ed.campos, rasc.campos); ed.sujo = true; }   // continua de onde parou
+    else ed.conflito = { tipo: 'rascunho', remoto: reg, meu: rasc.campos };
+  } else if (rasc) ntLimparRascunho(id);
+  ed.modo = String(ed.campos['Nota']).trim() && !ed.sujo ? 'ler' : 'editar';
+  ntTrocarPara(ed);
+  if (ed.sujo) ntAgendarSalvar(ed, 300);
+}
+function ntEditorVazio() {
+  const el = ntEl('ntEditor');
+  if (!el) return;
+  ntEl('nt2').classList.remove('com-editor');
+  el.innerHTML = '<div class="nt2-ed-vazio"><p>Escolha uma nota na lista ou crie uma nova.</p><button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button></div>';
+}
+function ntMostrarEditorCelular() { const n = ntEl('nt2'); if (n) n.classList.add('com-editor'); }
+function ntMontarEditor(ed) {
+  const el = ntEl('ntEditor');
+  if (!el) return;
+  const reg = ntPorId(ed.id);
+  const lix = reg && ntApagada(reg);
+  const ro = ntSoVer() || lix;
+  const feita = reg ? ntFeita(reg) : false;
+  const hn = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
+  const btn = (acao, rot, titulo) => '<button type="button" onmousedown="event.preventDefault()" onclick="ntFormatar(\'' + acao + '\')" title="' + titulo + '">' + rot + '</button>';
+  el.innerHTML =
+    '<div class="nt2-ed' + (ro ? ' so-ver' : '') + '">' +
+      '<div class="nt2-ed-topo">' +
+        '<button type="button" class="nt2-voltar" onclick="ntFechar()" title="Voltar para a lista">‹ Notas</button>' +
+        '<span class="nt2-estado" id="ntEstado"></span>' +
+        '<div class="nt2-ed-acoes">' +
+          (lix
+            ? '<button type="button" onclick="ntRestaurar(\'' + escaparAtributo(ed.id) + '\')">Restaurar</button>'
+            : (ro ? '' :
+              '<button type="button" id="ntBtnFeita" onclick="ntAlternarFeita(\'' + escaparAtributo(ed.id) + '\')" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '<span>' + (feita ? 'Reabrir' : 'Concluir') + '</span></button>' +
+              '<button type="button" onclick="ntMoverLixeira()" title="Mover para a lixeira">' + ICONE_NOTA.lixo + '</button>')) +
+          '<button type="button" class="nt2-fechar" onclick="ntFechar()" title="Fechar">×</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="ntConflito"></div>' +
+      (lix ? '<div class="nt2-aviso">Esta nota está na lixeira. Restaure para editar.</div>' : '') +
+      '<div id="ntAgenda"></div>' +
+      '<input type="text" id="ntTitulo" class="nt2-titulo" maxlength="200" placeholder="Título" autocomplete="off"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou()" onblur="ntSalvar()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ntModo(\'editar\', true);}">' +
+      '<div class="nt2-meta">' +
+        '<label title="A nota aparece no Hoje a partir desta data">' + ICONE_NOTA.relogio + '<input type="date" id="ntData"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true)"></label>' +
+        '<label><input type="time" id="ntHora"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true)"></label>' +
+        '<span class="nt2-datas" id="ntDatas"></span>' +
+      '</div>' +
+      (ro ? '' :
+      '<div class="nt2-barra" id="ntBarra">' +
+        btn('negrito', '<b>B</b>', 'Negrito (Ctrl+B)') + btn('italico', '<i>I</i>', 'Itálico (Ctrl+I)') + btn('titulo', 'T', 'Título de seção') +
+        '<span class="sep"></span>' +
+        btn('lista', '•', 'Lista') + btn('numerada', '1.', 'Lista numerada') + btn('tarefa', '☐', 'Lista de tarefas') +
+        '<span class="sep"></span>' + btn('link', '🔗', 'Link (Ctrl+K)') +
+        '<button type="button" class="nt2-modo" id="ntBtnModo" onclick="ntModo(NT.ed && NT.ed.modo === \'ler\' ? \'editar\' : \'ler\', true)"></button>' +
+      '</div>') +
+      '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
+      '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
+    '</div>';
+  ntEl('ntTitulo').value = ed.campos['Título'];
+  ntEl('ntTexto').value = ed.campos['Nota'];
+  ntEl('ntData').value = ed.campos['Data'] || '';
+  ntEl('ntHora').value = hn;
+  ntEl('nt2').classList.add('com-editor');
+  if (ro) ed.modo = 'ler';
+  ntModo(ed.modo);
+  ntAtualizarExtras(ed);
+  ntMostrarConflito(ed);
+  ntEstado(ed, ed.sujo ? 'pendente' : (ed.estado === 'salvo' ? 'salvo' : ''));
+}
+function ntAtualizarExtras(ed) {
+  const reg = ntPorId(ed.id);
+  const ag = ntEl('ntAgenda');
+  if (ag) ag.innerHTML = reg ? htmlAgendamentoNota(reg, escaparAtributo(reg.ID)) : '';
+  const ds = ntEl('ntDatas');
+  if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Atualizado em'] ? ' · editada ' + ntQuando(reg['Atualizado em']) : '') : (ed.novo ? 'Nota nova' : '');
+}
+function ntModo(modo, foco) {
+  const ed = NT.ed;
+  if (!ed) return;
+  const ro = ntSoVer() || !!(ntPorId(ed.id) && ntApagada(ntPorId(ed.id)));
+  if (ro) modo = 'ler';
+  ed.modo = modo;
+  const ta = ntEl('ntTexto'), ler = ntEl('ntLer'), b = ntEl('ntBtnModo'), barra = ntEl('ntBarra');
+  if (!ta || !ler) return;
+  if (modo === 'ler') {
+    ler.innerHTML = ntMarkdown(ta.value) || '<p class="nt2-ler-vazio">' + (ro ? 'Sem conteúdo.' : 'Sem conteúdo. Toque para escrever.') + '</p>';
+    ler.style.display = ''; ta.style.display = 'none';
+    if (barra) barra.classList.add('lendo');
+  } else {
+    ler.style.display = 'none'; ta.style.display = '';
+    if (barra) barra.classList.remove('lendo');
+    ntAjustarAltura();
+    if (foco) ta.focus();
+  }
+  if (b) b.textContent = modo === 'ler' ? 'Editar' : 'Visualizar';
+}
+function ntCliqueLer(e) {
+  const ck = e.target.closest('.nt2-ck');
+  if (ck) { e.preventDefault(); ntAlternarTarefa(Number(ck.dataset.linha)); return; }
+  if (e.target.closest('a')) return;
+  if (ntSoVer()) return;
+  ntModo('editar', true);
+}
+function ntAlternarTarefa(i) {
+  if (ntSoVer()) return;
+  const ta = ntEl('ntTexto');
+  if (!ta) return;
+  const L = ta.value.split('\n');
+  if (L[i] == null) return;
+  L[i] = L[i].replace(/^(\s*[-*•]\s*\[)([ xX])(\])/, (m, a, x, c) => a + (x.trim() ? ' ' : 'x') + c);
+  ta.value = L.join('\n');
+  ntModo(NT.ed.modo);
+  ntDigitou(true);
+}
+function ntAjustarAltura() {
+  const ta = ntEl('ntTexto');
+  if (!ta || ta.style.display === 'none') return;
+  ta.style.height = 'auto';
+  ta.style.height = Math.max(ta.scrollHeight + 2, 220) + 'px';
+}
+function ntLerCamposTela() {
+  return {
+    'Título': ntEl('ntTitulo').value.trim().slice(0, 200),
+    'Nota': ntEl('ntTexto').value,
+    'Data': ntEl('ntData').value || '',
+    'Horário': normalizarHora(ntEl('ntHora').value)
+  };
+}
+function ntDigitou(imediato) {
+  const ed = NT.ed;
+  if (!ed || !ntEl('ntTitulo') || ntSoVer()) return;
+  ed.campos = ntLerCamposTela();
+  ed.sujo = true;
+  ed.tDigitou = Date.now();
+  ntGuardarRascunho(ed);
+  if (!ed.conflito) { ntEstado(ed, 'pendente'); ntAgendarSalvar(ed, imediato ? 250 : NT_ESPERA); }
+}
+function ntAgendarSalvar(ed, ms) {
+  if (ed.timer) clearTimeout(ed.timer);
+  ed.timer = setTimeout(() => { ed.timer = null; ntSalvar(ed); }, ms);
+}
+function ntEstado(ed, estado) {
+  if (ed) ed.estado = estado;
+  if (!ed || ed !== NT.ed) return;
+  const el = ntEl('ntEstado');
+  if (!el) return;
+  const textos = {
+    '': '', pendente: 'Não salvo', salvando: 'Salvando…', salvo: '✓ Salvo',
+    erro: 'Erro ao salvar · tentar de novo', offline: 'Sem internet · guardado neste aparelho', conflito: 'Conflito de edição'
+  };
+  el.textContent = textos[estado] || '';
+  el.className = 'nt2-estado ' + estado;
+  el.onclick = estado === 'erro' ? () => { ed.sujo = true; ntSalvar(ed); } : null;
+}
+
+// Salva a nota no banco. Só grava se a versão no banco for a mesma que o editor leu (evita sobrescrever outro aparelho).
+async function ntSalvar(ed) {
+  ed = ed || NT.ed;
+  if (!ed || ed.conflito || ntSoVer()) return;
+  if (ed.timer) { clearTimeout(ed.timer); ed.timer = null; }
+  if (!ed.sujo) return;
+  if (ed.salvando) { ed.pendente = true; return; }
+  const campos = Object.assign({}, ed.campos, ed.extra);
+  const extraEnviado = ed.extra;
+  if (ed.novo && !String(campos['Título']).trim() && !String(campos['Nota']).trim()) {
+    ed.sujo = false; ntLimparRascunho(ed.id); ntEstado(ed, ''); return;   // nota nova vazia: nada a salvar
+  }
+  ed.salvando = true; ed.sujo = false; ed.extra = {};
+  ntEstado(ed, 'salvando');
+  try {
+    if (!navigator.onLine) { const e = new Error('Sem internet'); e.offline = true; throw e; }
+    let linha;
+    if (ed.novo) {
+      const reg = Object.assign({ ID: ed.id, 'Status': 'Pendente', 'Cor': '', 'Agendamento': '', 'Aviso': '', 'Agenda ID': '', 'Pós-op ID': '' }, campos);
+      ntEcos[ed.id] = 1;
+      const r = await window.gcSb.from('notas').insert(gcParaBanco('Notas', reg)).select('*').maybeSingle();
+      if (r.error) throw r.error;
+      linha = r.data;
+      ed.novo = false;
+    } else {
+      ntEcos[ed.id] = ed.base + 1;
+      const r = await window.gcSb.from('notas').update(gcParaBanco('Notas', campos)).eq('id', ed.id).eq('versao', ed.base).select('*').maybeSingle();
+      if (r.error) throw r.error;
+      linha = r.data;
+      if (!linha) {   // versão mudou (outro aparelho) ou a nota foi apagada
+        delete ntEcos[ed.id];
+        ed.extra = Object.assign({}, extraEnviado, ed.extra);
+        ed.sujo = true;
+        await ntBuscarConflito(ed);
+        return;
+      }
+    }
+    ed.orig = { 'Título': campos['Título'], 'Nota': campos['Nota'], 'Data': campos['Data'], 'Horário': campos['Horário'] };
+    ed.tentativas = 0;
+    ntAplicarGravado(ed, linha);
+  } catch (e) {
+    delete ntEcos[ed.id];
+    console.error('Erro ao salvar nota', e);
+    ed.sujo = true;
+    ed.extra = Object.assign({}, extraEnviado, ed.extra);
+    ntGuardarRascunho(ed);
+    ntEstado(ed, e && e.offline ? 'offline' : 'erro');
+    ed.tentativas = (ed.tentativas || 0) + 1;
+    if (!(e && e.offline) && ed.tentativas < 5) ntAgendarSalvar(ed, 15000);   // tenta de novo sozinho; sem internet, espera o evento "online"
+  } finally {
+    ed.salvando = false;
+    if (ed.pendente && !ed.conflito) { ed.pendente = false; if (ed.sujo) ntSalvar(ed); }
+  }
+}
+function ntAplicarGravado(ed, linha) {
+  if (!linha) return;
+  const tela = gcParaTela('Notas', linha);
+  const reg = ntPorId(tela.ID);
+  if (reg) Object.assign(reg, tela); else (dados['Notas'] = dados['Notas'] || []).push(tela);
+  ed.base = Number(tela['Versão']) || ed.base;
+  if (!ed.sujo) ntLimparRascunho(ed.id);
+  ntEstado(ed, ed.sujo ? 'pendente' : 'salvo');
+  if (ed === NT.ed) { ntAtualizarExtras(ed); ntAtualizarBotaoFeita(); }
+  ntRenderLado();
+  ntRenderItens();
+  clearTimeout(NT.tDash);
+  NT.tDash = setTimeout(() => { try { atualizarDashboard(); } catch (e) {} }, 1500);
+}
+async function ntBuscarConflito(ed) {
+  const r = await window.gcSb.from('notas').select('*').eq('id', ed.id).maybeSingle();
+  if (r.error) throw r.error;
+  if (r.data && ed.orig && ntMesmoConteudo(gcParaTela('Notas', r.data), ed.orig)) {
+    // mudou só outra coisa (ex.: status ou agendamento): o texto não conflita, grava em cima da versão nova
+    ed.base = Number(r.data.versao) || ed.base;
+    ed.pendente = true;
+    return;
+  }
+  ed.conflito = r.data ? { tipo: 'versao', remoto: gcParaTela('Notas', r.data) } : { tipo: 'apagada' };
+  if (r.data) { const reg = ntPorId(ed.id); if (reg) Object.assign(reg, ed.conflito.remoto); }
+  ntGuardarRascunho(ed);
+  ntEstado(ed, 'conflito');
+  ntMostrarConflito(ed);
+}
+function ntMostrarConflito(ed) {
+  if (ed !== NT.ed) return;
+  const el = ntEl('ntConflito');
+  if (!el) return;
+  const c = ed.conflito;
+  if (!c) { el.innerHTML = ''; return; }
+  let msg;
+  if (c.tipo === 'apagada') msg = 'Esta nota foi apagada em outro aparelho.';
+  else if (c.tipo === 'rascunho') msg = 'Há alterações desta nota guardadas só neste aparelho, mas a nota também mudou em outro aparelho.';
+  else msg = 'Esta nota foi alterada em outro aparelho enquanto você editava.';
+  const outra = c.remoto ? '<div class="nt2-conf-outra"><b>' + escaparHTML(ntTitulo(c.remoto)) + '</b> ' + escaparHTML(ntTextoPuro(c.remoto['Nota']).slice(0, 220)) + '</div>' : '';
+  el.innerHTML = '<div class="nt2-conflito"><p>' + msg + ' Qual versão fica?</p>' + outra +
+    '<div class="nt2-conf-bt"><button type="button" class="forte" onclick="ntResolverConflito(true)">Manter a minha</button>' +
+    '<button type="button" onclick="ntResolverConflito(false)">' + (c.tipo === 'apagada' ? 'Descartar a minha' : 'Manter a outra') + '</button></div></div>';
+}
+function ntResolverConflito(manterMinha) {
+  const ed = NT.ed;
+  if (!ed || !ed.conflito) return;
+  const c = ed.conflito;
+  ed.conflito = null;
+  if (manterMinha) {
+    if (c.meu) ed.campos = Object.assign({}, ed.campos, c.meu);
+    if (c.tipo === 'apagada') ed.novo = true;
+    else if (c.remoto) { ed.base = Number(c.remoto['Versão']) || ed.base; ed.orig = ntCriarEd(ed.id, false, c.remoto).orig; }
+    ed.sujo = true;
+    ntPreencherCampos(ed);
+    ntSalvar(ed);
+  } else {
+    ed.sujo = false; ed.extra = {};
+    ntLimparRascunho(ed.id);
+    if (c.tipo === 'apagada') { dados['Notas'] = (dados['Notas'] || []).filter(r => String(r.ID) !== String(ed.id)); NT.ed = null; ntEditorVazio(); ntRenderLado(); ntRenderItens(); return; }
+    const novo = ntCriarEd(ed.id, false, c.remoto);
+    novo.modo = ed.modo;
+    NT.ed = novo;
+    ntMontarEditor(novo);
+    ntRenderItens();
+  }
+  ntMostrarConflito(NT.ed);
+}
+function ntPreencherCampos(ed) {
+  if (ed !== NT.ed || !ntEl('ntTitulo')) return;
+  ntEl('ntTitulo').value = ed.campos['Título'] || '';
+  const ta = ntEl('ntTexto'), a = ta.selectionStart, b = ta.selectionEnd, foco = document.activeElement === ta;
+  ta.value = ed.campos['Nota'] || '';
+  if (foco) { try { ta.setSelectionRange(Math.min(a, ta.value.length), Math.min(b, ta.value.length)); } catch (e) {} }
+  ntEl('ntData').value = ed.campos['Data'] || '';
+  ntEl('ntHora').value = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
+  ntModo(ed.modo);
+}
+// Depois que os dados recarregam (tempo real), confere se a nota aberta mudou em outro aparelho
+function ntSincronizarEditor() {
+  const ed = NT.ed;
+  if (!ed || ed.novo || ed.salvando) return;
+  const reg = ntPorId(ed.id);
+  if (!reg) {
+    if (!ed.sujo) { NT.ed = null; ntEditorVazio(); return; }
+    if (!ed.conflito) { ed.conflito = { tipo: 'apagada' }; ntEstado(ed, 'conflito'); ntMostrarConflito(ed); }
+    return;
+  }
+  const v = Number(reg['Versão']) || 0;
+  if (ed.conflito) { if (ed.conflito.remoto && v > Number(ed.conflito.remoto['Versão'])) { ed.conflito.remoto = reg; ntMostrarConflito(ed); } return; }
+  if (v > ed.base) {
+    if (ed.sujo && ed.orig && ntMesmoConteudo(reg, ed.orig)) { ed.base = v; ntAtualizarExtras(ed); return; }   // o texto não mudou lá: sem conflito
+    if (ed.sujo) { ed.conflito = { tipo: 'versao', remoto: reg }; ntEstado(ed, 'conflito'); ntMostrarConflito(ed); return; }
+    ed.base = v;
+    ed.campos = ntNovoEd(ed.id, false, reg).campos;
+    ed.orig = Object.assign({}, ed.campos);
+    ntPreencherCampos(ed);
+  }
+  ntAtualizarExtras(ed);
+  ntAtualizarBotaoFeita();
+}
+function ntAtualizarBotaoFeita() {
+  const ed = NT.ed, b = ntEl('ntBtnFeita');
+  if (!ed || !b) return;
+  const reg = ntPorId(ed.id);
+  const feita = ed.extra['Status'] ? ed.extra['Status'] === 'Feita' : (reg ? ntFeita(reg) : false);
+  b.innerHTML = (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '<span>' + (feita ? 'Reabrir' : 'Concluir') + '</span>';
+  b.title = feita ? 'Reabrir' : 'Marcar como concluída';
+}
+function ntFechar() {
+  const ed = NT.ed;
+  if (ed && (ed.sujo || ed.timer)) ntSalvar(ed);
+  NT.ed = null;
+  ntEditorVazio();
+  ntRenderItens();
+}
+
+// ---------- ações da nota ----------
+function ntAlternarFeita(id) {
+  const ed = NT.ed;
+  if (ed && String(ed.id) === String(id)) {
+    if (ntSoVer()) return;
+    const reg = ntPorId(id);
+    const atual = ed.extra['Status'] || (reg ? reg['Status'] : 'Pendente');
+    ed.extra['Status'] = igual(atual, 'Feita') ? 'Pendente' : 'Feita';
+    if (reg) reg['Status'] = ed.extra['Status'];
+    ed.sujo = true;
+    ntAtualizarBotaoFeita();
+    ntRenderItens();
+    ntSalvar(ed);
+    return;
+  }
+  alternarNotaFeita(id);
+}
+async function ntMoverLixeira() {
+  const ed = NT.ed;
+  if (!ed || ntSoVer()) return;
+  const vazia = !String(ntEl('ntTitulo').value).trim() && !String(ntEl('ntTexto').value).trim();
+  if (ed.novo && vazia) { ed.sujo = false; ntLimparRascunho(ed.id); ntFechar(); return; }
+  for (let i = 0; ed.salvando && i < 100; i++) await new Promise(r => setTimeout(r, 100));   // espera um salvamento em andamento
+  ed.extra['Excluída em'] = new Date().toISOString();
+  ed.sujo = true;
+  await ntSalvar(ed);
+  if (ed.estado === 'salvo') { mostrarToast('Nota movida para a lixeira.'); if (NT.ed === ed) { NT.ed = null; ntEditorVazio(); } ntRenderItens(); }
+  else if (ed.estado === 'offline' || ed.estado === 'erro') mostrarToast('Não consegui mover para a lixeira agora. Vou tentar de novo.');
+}
+function ntRestaurar(id) {
+  const reg = notaPorId(id);
+  if (!reg) return;
+  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  salvarAlteracaoRapida('Notas', reg, { 'Excluída em': '' });
+  if (NT.ed && String(NT.ed.id) === String(id)) { NT.ed = null; ntEditorVazio(); }
+  mostrarToast('Nota restaurada.');
+}
+function ntExcluirDeVez(id) {
+  const reg = notaPorId(id);
+  if (!reg) return;
+  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  perguntarSimNao('Excluir de vez?', 'A nota "' + ntTitulo(reg) + '" será apagada para sempre. Não dá para desfazer.', () => {
+    dados['Notas'] = dados['Notas'].filter(r => r !== reg);
+    ntLimparRascunho(id);
+    if (NT.ed && String(NT.ed.id) === String(id)) { NT.ed = null; ntEditorVazio(); }
+    renderizarTelaAtual();
+    chamarServidor('excluirRegistro', ['Notas', reg.ID], () => mostrarToast('Nota excluída.'), () => { carregarDados(); mostrarToast('Não foi possível excluir a nota.'); });
+  });
+}
+
+// ---------- barra de formatação e atalhos do editor ----------
+function ntFormatar(acao) {
+  const ed = NT.ed, ta = ntEl('ntTexto');
+  if (!ed || !ta || ntSoVer()) return;
+  if (ed.modo === 'ler') ntModo('editar');
+  if (acao === 'negrito') return ntEnvolver('**', '**', 'negrito');
+  if (acao === 'italico') return ntEnvolver('*', '*', 'itálico');
+  if (acao === 'link') return ntLink();
+  ntPrefixo({ titulo: '## ', lista: '- ', numerada: '1. ', tarefa: '- [ ] ' }[acao]);
+}
+function ntEnvolver(antes, depois, exemplo) {
+  const ta = ntEl('ntTexto');
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  const sel = ta.value.slice(a, b) || exemplo;
+  ta.focus();
+  ta.setRangeText(antes + sel + depois, a, b, 'end');
+  ta.setSelectionRange(a + antes.length, a + antes.length + sel.length);
+  ntDigitou(); ntAjustarAltura();
+}
+function ntLink() {
+  const ta = ntEl('ntTexto');
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  const sel = ta.value.slice(a, b) || 'texto do link';
+  ta.focus();
+  ta.setRangeText('[' + sel + '](https://)', a, b, 'end');
+  const ini = a + sel.length + 3;
+  ta.setSelectionRange(ini, ini + 8);
+  ntDigitou(); ntAjustarAltura();
+}
+const NT_MARCAS = /^(\s*)(#{1,3}\s+|[-*•]\s*\[[ xX]\]\s*|[-*•]\s+|\d+[.)]\s+)/;
+function ntPrefixo(pref) {
+  const ta = ntEl('ntTexto');
+  const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+  const ini = v.lastIndexOf('\n', a - 1) + 1;
+  let fim = v.indexOf('\n', b); if (fim < 0) fim = v.length;
+  const linhas = v.slice(ini, fim).split('\n');
+  const jaTem = (l) => pref === '1. ' ? /^\s*\d+[.)]\s/.test(l) : (pref === '- ' ? /^\s*[-*•]\s+(?!\[[ xX]\])/.test(l) : l.trimStart().startsWith(pref.trim()));
+  const tirar = linhas.filter(l => l.trim()).every(jaTem);
+  let n = 0;
+  const novo = linhas.map(l => {
+    const limpa = l.replace(NT_MARCAS, '$1');
+    if (tirar || !l.trim()) return tirar ? limpa : l;
+    n++;
+    return (pref === '1. ' ? n + '. ' : pref) + limpa.trimStart();
+  }).join('\n');
+  ta.focus();
+  ta.setRangeText(novo, ini, fim, 'end');
+  ntDigitou(); ntAjustarAltura();
+}
+function ntTecla(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'b') { e.preventDefault(); ntEnvolver('**', '**', 'negrito'); return; }
+    if (k === 'i') { e.preventDefault(); ntEnvolver('*', '*', 'itálico'); return; }
+    if (k === 'k') { e.preventDefault(); ntLink(); return; }
+    if (k === 's') { e.preventDefault(); ntSalvar(); return; }
+  }
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  const ta = e.target, a = ta.selectionStart;
+  if (a !== ta.selectionEnd) return;
+  const v = ta.value, ini = v.lastIndexOf('\n', a - 1) + 1;
+  const m = /^(\s*)([-*•]\s*\[[ xX]\]\s*|[-*•]\s+|(\d+)([.)])\s+)(.*)$/.exec(v.slice(ini, a));
+  if (!m) return;
+  e.preventDefault();
+  if (!m[5].trim()) { ta.setRangeText(m[1], ini, a, 'end'); ntDigitou(); return; }   // item vazio: termina a lista
+  let marca = m[2];
+  if (/\[[ xX]\]/.test(marca)) marca = marca.trim().replace(/\[[xX]\]/, '[ ]') + ' ';
+  else if (m[3]) marca = (Number(m[3]) + 1) + m[4] + ' ';
+  ta.setRangeText('\n' + m[1] + marca, a, a, 'end');
+  ntDigitou(); ntAjustarAltura();
+}
+
+// Salva ao sair do app/aba e tenta de novo quando a internet volta
+document.addEventListener('visibilitychange', () => { if (document.hidden && NT.ed && (NT.ed.sujo || NT.ed.timer)) ntSalvar(NT.ed); });
+window.addEventListener('pagehide', () => { if (NT.ed && (NT.ed.sujo || NT.ed.timer)) { if (NT.ed.campos) ntGuardarRascunho(NT.ed); ntSalvar(NT.ed); } });
+window.addEventListener('online', () => {
+  if (NT.ed && NT.ed.sujo && !NT.ed.conflito) ntSalvar(NT.ed);
+  NT.recuperou = false;
+  if (abaAtual === 'Notas') ntRecuperarRascunhos();
 });
+/* ---------- agendamento a partir da nota e criação pelo caminho "inteligente" (texto e voz) ---------- */
 function notaPorId(id) {
 const reg = (dados['Notas'] || []).find(r => String(r.ID) === String(id));
 if (reg && String(reg.ID).startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return null; }
@@ -439,124 +1009,6 @@ renderizarTelaAtual();
 mostrarToast('Agendamento desfeito.');
 }, () => mostrarToast('Não consegui desfazer agora. Tente de novo.'));
 }, () => {});
-}
-let notaModoEdicao = 'texto';
-function editarNota(id) {
-const reg = id ? notaPorId(id) : null;
-if (id && !reg) return;
-abrirDialogo(reg ? 'Editar nota' : 'Nova nota', '',
-'<div class="nt-modo"><button type="button" id="ntModoTexto" onclick="trocarModoNota(\'texto\')">Texto</button><button type="button" id="ntModoLista" onclick="trocarModoNota(\'lista\')">Lista de tarefas</button></div>' +
-'<div id="ntCampoTexto"><textarea id="notaTexto" class="nt-campo" rows="5" placeholder="O que precisa ser feito?" oninput="previaNota()"></textarea><div id="notaPrevia" class="nt-previa"></div></div>' +
-'<div id="ntCampoLista" style="display:none"><input type="text" id="notaTitulo" class="nt-campo nt-campo-tit" placeholder="Título da lista"><div id="notaItens" class="nt-ed-itens"></div><button type="button" class="nt-add" onclick="adicionarItemEdicao()">+ Adicionar item</button></div>' +
-'<div class="nt-quando-ed"><label>Data<input type="date" id="notaData"></label><label>Horário<input type="time" id="notaHora"></label></div>' +
-'<div class="nt-dica">Dica: aperte Windows + H para ditar. No texto, data e hora ditas (ex.: "amanhã às 15h") são reconhecidas ao salvar.</div>', []);
-document.querySelector('#dlgFundo .dlg-caixa').classList.add('nt-dlg');
-document.getElementById('notaData').value = reg ? (converterParaISO(reg['Data']) || '') : '';
-const hn = reg ? normalizarHora(reg['Horário']) : '';
-document.getElementById('notaHora').value = hn ? hn.replace('h', ':') : '';
-if (reg && notaEhLista(reg['Nota'])) {
-const L = itensDaNota(reg['Nota']);
-document.getElementById('notaTitulo').value = L.titulo;
-L.itens.forEach(x => adicionarItemEdicao(x.txt, x.ok, null, true));
-trocarModoNota('lista', true);
-} else {
-document.getElementById('notaTexto').value = reg ? (reg['Nota'] || '') : '';
-trocarModoNota('texto', true);
-}
-const area = document.querySelector('#dlgFundo .dlg-botoes');
-const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'btn btn-secondary'; b1.textContent = 'Cancelar'; b1.onclick = fecharDialogo;
-const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'btn btn-primary'; b2.textContent = 'Salvar';
-b2.onclick = () => {
-const dataEsc = document.getElementById('notaData').value || '', horaEsc = document.getElementById('notaHora').value;
-const campos = { 'Data': dataEsc, 'Horário': normalizarHora(horaEsc) };
-if (notaModoEdicao === 'lista') {
-const itens = itensDaEdicao().filter(x => x.txt);
-if (!itens.length) { mostrarToast('Escreva pelo menos um item.'); return; }
-campos['Nota'] = textoDaLista({ titulo: document.getElementById('notaTitulo').value.trim() || 'Lista de tarefas', itens: itens });
-} else {
-const texto = document.getElementById('notaTexto').value.trim();
-if (!texto) { mostrarToast('Escreva a nota.'); return; }
-campos['Nota'] = texto;
-const lido = interpretarNota(texto);
-if (!campos['Data'] && lido.data) campos['Data'] = lido.data;
-if (!campos['Horário'] && lido.hora) campos['Horário'] = lido.hora;
-if ((lido.data || lido.hora) && lido.texto && (!dataEsc || !horaEsc)) campos['Nota'] = lido.texto;
-}
-fecharDialogo();
-if (reg) salvarAlteracaoRapida('Notas', reg, campos); else criarNota(campos);
-};
-area.appendChild(b1); area.appendChild(b2);
-if (notaModoEdicao === 'texto') document.getElementById('notaTexto').focus();
-}
-// Troca entre "Texto" e "Lista de tarefas" na janela, levando o que já foi escrito
-function trocarModoNota(modo, inicio) {
-const caixaTexto = document.getElementById('notaTexto');
-if (!caixaTexto) return;
-if (!inicio && modo !== notaModoEdicao) {
-if (modo === 'lista') {
-const linhas = caixaTexto.value.split(/\n/).map(l => l.replace(/^\s*[-*•]\s*(\[[ xX]\]\s*)?/, '').trim()).filter(Boolean);
-if (linhas.length > 1 && !document.getElementById('notaTitulo').value.trim()) document.getElementById('notaTitulo').value = linhas.shift();
-document.getElementById('notaItens').innerHTML = '';
-linhas.forEach(l => adicionarItemEdicao(l, false, null, true));
-} else {
-const t = document.getElementById('notaTitulo').value.trim();
-caixaTexto.value = [t].concat(itensDaEdicao().filter(x => x.txt).map(x => x.txt)).filter(Boolean).join('\n');
-previaNota();
-}
-}
-notaModoEdicao = modo;
-document.getElementById('ntCampoTexto').style.display = modo === 'texto' ? '' : 'none';
-document.getElementById('ntCampoLista').style.display = modo === 'lista' ? '' : 'none';
-document.getElementById('ntModoTexto').classList.toggle('ativa', modo === 'texto');
-document.getElementById('ntModoLista').classList.toggle('ativa', modo === 'lista');
-if (modo === 'lista') {
-if (!document.querySelector('#notaItens .nt-ed-it')) adicionarItemEdicao('', false, null, true);
-if (!inicio) { const ins = document.querySelectorAll('#notaItens input'); ins[ins.length - 1].focus(); }
-} else if (!inicio) caixaTexto.focus();
-}
-function adicionarItemEdicao(txt, ok, depoisDe, semFoco) {
-const box = document.getElementById('notaItens');
-if (!box) return;
-const lin = document.createElement('div');
-lin.className = 'nt-ed-it' + (ok ? ' ok' : '');
-const ck = document.createElement('button'); ck.type = 'button'; ck.className = 'nt-ck'; ck.textContent = '✓'; ck.title = 'Marcar';
-ck.onclick = () => lin.classList.toggle('ok');
-const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Item'; inp.value = txt || '';
-inp.onkeydown = (e) => {
-if (e.key === 'Enter') { e.preventDefault(); adicionarItemEdicao('', false, lin); }
-else if (e.key === 'Backspace' && !inp.value && box.children.length > 1) {
-e.preventDefault();
-const ant = lin.previousElementSibling || lin.nextElementSibling;
-lin.remove();
-if (ant) ant.querySelector('input').focus();
-}
-};
-const x = document.createElement('button'); x.type = 'button'; x.className = 'nt-ed-x'; x.textContent = '×'; x.title = 'Remover item';
-x.onclick = () => { lin.remove(); if (!box.children.length) adicionarItemEdicao(''); };
-lin.appendChild(ck); lin.appendChild(inp); lin.appendChild(x);
-if (depoisDe && depoisDe.parentNode === box) box.insertBefore(lin, depoisDe.nextSibling); else box.appendChild(lin);
-if (!semFoco) inp.focus();
-}
-function itensDaEdicao() {
-return Array.from(document.querySelectorAll('#notaItens .nt-ed-it')).map(l => ({ txt: l.querySelector('input').value.trim(), ok: l.classList.contains('ok') }));
-}
-function previaNota() {
-const el = document.getElementById('notaPrevia');
-if (!el) return;
-const p = interpretarNota(document.getElementById('notaTexto').value);
-const c = [];
-if (p.data) c.push(rotuloDataNota({ 'Data': p.data, 'Horário': p.hora }));
-else if (p.hora) c.push(horaAmigavel(p.hora));
-el.innerHTML = c.map(x => '<span class="keep-chip">' + ICONE_NOTA.relogio + escaparHTML(x) + '</span>').join('');
-}
-function apagarNota(id) {
-const reg = notaPorId(id);
-if (!reg) return;
-perguntarSimNao('Apagar nota?', 'Esta nota será removida de vez.', () => {
-dados['Notas'] = dados['Notas'].filter(r => r !== reg);
-renderizarTelaAtual();
-chamarServidor('excluirRegistro', ['Notas', reg.ID], () => mostrarToast('Nota apagada.'), () => { carregarDados(); mostrarToast('Não foi possível apagar a nota.'); });
-});
 }
 function novoRegistroClick() {
 if (abaAtual === 'Notas') editarNota(null); else abrirModal();

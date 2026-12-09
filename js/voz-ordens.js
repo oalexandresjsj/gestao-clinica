@@ -90,7 +90,7 @@
   }
   async function gcAplicarLista(o) {
     const sb = window.gcSb;
-    const rows = gcOk(await sb.from('notas').select('id,nota,status').ilike('nota', '%compras%').limit(100), 'Notas').data || [];
+    const rows = gcOk(await sb.from('notas').select('id,nota,status').ilike('nota', '%compras%').is('excluida_em', null).is('arquivada_em', null).limit(100), 'Notas').data || [];
     const alvo = rows.find(r => String(r.status || '') !== 'Feita' && /lista|compras/i.test(String(r.nota || '').split(/\n/)[0]));
     const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
     if (!o.itens.length) return { rev: 'Não entendi quais itens colocar na lista de compras.', original: 'adiciona ' };

@@ -56,6 +56,7 @@
     pos.forEach(function(r){ idsPos[String(r.ID)] = 1; });
     var completo = alvo.split(' ').length >= 2;
     var notas = (dados['Notas'] || []).filter(function(n){
+      if (n['Excluída em'] || n['Arquivada em']) return false;   // lixeira e arquivadas não aparecem no perfil
       if (n['Agenda ID'] && idsAg[String(n['Agenda ID'])]) return true;
       if (n['Pós-op ID'] && idsPos[String(n['Pós-op ID'])]) return true;
       if (!completo) return false;
