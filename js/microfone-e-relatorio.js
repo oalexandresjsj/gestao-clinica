@@ -52,22 +52,6 @@ renderizarTelaAtual();
 if (linhas.length) mostrarToast(linhas.join('\n'), { tipo: todosOk ? 'ok' : 'aviso', ms: todosOk ? 6000 + 1500 * (linhas.length - 1) : 9000 });
 } catch (err) { /* se algo falhar, o recarregamento normal ao fechar a janela cobre */ }
 });
-function resumoChecklistDia(ref) {
-const dow = diaDaSemana(ref);
-const feitos = new Set((checklist && checklist[ref]) || []);
-const blocos = [];
-const [y, m] = ref.split('-').map(Number);
-if (ref === diaFechamentoMesISO(y, m - 1)) FECHAMENTO_MES.forEach(b => blocos.push(b));
-if (dow >= 1 && dow <= 5) blocos.push(BLOCO_TODO_DIA);
-((CARTILHA[dow] || {}).turnos || []).forEach(t => blocos.push(t));
-if (dow >= 1 && dow <= 5) blocos.push(BLOCO_LEADS_DIA);
-const faltou = [];
-blocos.forEach(b => {
-if (b.semCheck) return;
-b.itens.map(it => typeof it === 'string' ? { t: it } : it).forEach((it, i) => { if (!feitos.has(b.chave + '-' + i)) faltou.push(it.t); });
-});
-return faltou;
-}
 function dadosRelatorio(ref) {
 const amanha = adicionarDiasISO(ref, 1);
 const ag = (dados['Agenda'] || []);
@@ -95,15 +79,13 @@ const cobrados = bol.filter(b => converterParaISO(b['Último contato']) === ref)
 const recebidos = bol.filter(b => converterParaISO(b['Data do pagamento']) === ref);
 const ind = (dados['Indicações'] || []).filter(i => converterParaISO(i['Data do contato']) === ref);
 const indAg = ind.filter(i => i['Indicado'] && ag.some(a => tokensDoNome(a['Paciente']).join(' ') === tokensDoNome(i['Indicado']).join(' ') && !igual(a['Status'], 'Cancelado'))).length;
-const faltouCheck = resumoChecklistDia(ref);
 return {
 confirmados: amanhaConf + ' de ' + amanhaAtivos.length,
 faltas: linhasFaltas.length ? linhasFaltas.join('; ') : 'nenhuma',
 orc: orc.length + ' contatados / R$ 0,00 recuperados',
 pos: poFeitos + ' feitos',
 boletos: cobrados + ' cobrados / ' + formatarMoeda(somarValores(recebidos, 'Valor')) + ' recebidos (' + recebidos.length + ')',
-indic: ind.length + ' pedidas / ' + indAg + ' agendaram',
-checklist: faltouCheck.length ? 'incompleto (faltou: ' + faltouCheck.map(t => { const p = String(t).split(/\s+/); return p.slice(0, 6).join(' ') + (p.length > 6 ? '…' : ''); }).join('; ') + ')' : 'completo'
+indic: ind.length + ' pedidas / ' + indAg + ' agendaram'
 };
 }
 const LINHAS_RELATORIO = [
@@ -115,8 +97,7 @@ const LINHAS_RELATORIO = [
 { k: 'stories', rot: 'Stories postados' },
 { k: 'indic', rot: 'Indicações pedidas / indicados que agendaram', auto: 'parcial' },
 { k: 'google', rot: 'Avaliações novas no Google' },
-{ k: 'duvida', rot: 'Dúvida ou problema', area: true },
-{ k: 'checklist', rot: 'Checklist do dia: completo / incompleto (o que faltou)', auto: true, area: true }
+{ k: 'duvida', rot: 'Dúvida ou problema', area: true }
 ];
 let relData = '';
 let relValores = {};
@@ -166,21 +147,14 @@ if (o) o.remove();
 }
 function exportarRelatorioPDF() {
 const esc = escaparHTML;
-const faltou = resumoChecklistDia(relData);
-const duvida = String(relValores.duvida || '').trim();
-const linhas = LINHAS_RELATORIO.filter(l => l.k !== 'duvida').map(l => {
-let v = String(relValores[l.k] || '').trim();
-if (l.k === 'checklist' && faltou.length && /^incompleto/i.test(v)) v = 'Incompleto (veja as pendências abaixo)';
+const linhas = LINHAS_RELATORIO.map(l => {
+const v = String(relValores[l.k] || '').trim();
 return '<tr><th>' + esc(l.rot) + '</th><td>' + (v ? esc(v) : '—') + '</td></tr>';
 }).join('');
-const temPend = faltou.length || duvida;
-const pend = '<div class="rf-pend' + (temPend ? '' : ' ok') + '"><h2>' + (temPend ? 'Pendências' : 'Sem pendências ✓') + '</h2>' +
-(faltou.length ? '<h3>Checklist: o que faltou</h3><ul>' + faltou.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
-(duvida ? '<h3>Dúvida ou problema</h3><p>' + esc(duvida) + '</p>' : '') + '</div>';
 const f = document.createElement('div');
 f.id = 'relFolha';
 f.innerHTML = '<div class="rf-cab"><div class="rf-marca">G</div><div><h1>Relatório diário CRC/Recepção</h1><p class="rf-data">' + esc(nomeDiaSemana(relData) + ', ' + formatarData(relData)) + '</p></div></div>' +
-'<table><tbody>' + linhas + '</tbody></table>' + pend +
+'<table><tbody>' + linhas + '</tbody></table>' +
 '<div class="rf-rod">Alexandre, equipe do Dr. Ítalo Neves</div>';
 document.body.appendChild(f);
 document.body.classList.add('imp-rel');
