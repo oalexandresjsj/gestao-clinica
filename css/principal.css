@@ -274,16 +274,7 @@ margin-bottom: 10px;
 .bol-chip { border: 1px solid var(--border); background: #FAF9F7; color: var(--text); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
 .bol-chip:hover { background: var(--blue-light); }
 .bol-chip.ativo { background: var(--blue); border-color: var(--blue); color: #fff; }
-.bol-meses { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-.bol-mes { border: 1px solid var(--border); background: #FAF9F7; border-radius: 11px; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer; color: var(--text); }
-.bol-mes:hover { background: var(--blue-light); }
-.bol-mes.ativo { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-light); }
-.bol-mes.atraso { background: #FDF3F3; border-color: #F0D4D4; }
-.bol-mes .m { font-weight: 600; font-size: 13px; text-transform: capitalize; }
-.bol-mes .q { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.bol-mes .v { font-size: 13px; font-weight: 600; margin-top: 4px; }
-.bol-mes.atraso .v { color: var(--red); }
-.bol-devedores { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.bol-lista { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .bol-dev { border: 1px solid var(--border); background: #fff; border-radius: 11px; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer; color: var(--text); }
 .bol-dev:hover { background: var(--blue-light); }
 .bol-dev.ativo { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-light); }

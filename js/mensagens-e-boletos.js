@@ -35,6 +35,53 @@ return abertura + ' Sabemos que imprevistos acontecem, por isso estamos entrando
 'Gostaríamos muito de ajudar a regularizar essa pendência. ' + c.senhor + ' consegue nos informar quando poderá realizar o pagamento? ' +
 'Se for mais fácil, podemos enviar a segunda via ou combinar outra forma de pagamento. Agradecemos a atenção!' + fecho;
 }
+function atrasadosDoPaciente(nome) {
+return (dados['Boletos'] || []).filter(r => boletoAtrasado(r) && igual(r['Paciente'], nome))
+.sort((a, b) => (converterParaISO(a['Vencimento']) || '9999').localeCompare(converterParaISO(b['Vencimento']) || '9999'));
+}
+function mensagemBoletosPaciente(lista) {
+const c = contatoDoBoleto(lista[0]);
+const linhas = lista.map(r => {
+const venc = converterParaISO(r['Vencimento']);
+return '• ' + (venc ? 'vencimento em ' + formatarData(venc) : 'sem data de vencimento') +
+(r['Valor'] ? ', no valor de ' + formatarMoeda(parseNumero(r['Valor'])) : '');
+});
+const total = somarValores(lista, 'Valor');
+return 'Olá, ' + c.tratamento + '! ' + saudacaoDoMomento() + ', tudo bem? ' +
+'Entendemos que a rotina é corrida e que imprevistos acontecem. Estou passando para lembrar que há ' + lista.length + ' boletos ' +
+(c.terceiro ? c.meu + ' ' : '') + 'em atraso:\n\n' + linhas.join('\n') +
+(total ? '\n\nTotal: ' + formatarMoeda(total) + '.' : '') +
+'\n\nQuando puder, poderia nos confirmar o pagamento ou me dizer uma data prevista? ' +
+'Se precisar da segunda via ou combinar outra forma de pagamento, é só me chamar por aqui. Atenciosamente, equipe do Dr. Ítalo Neves.';
+}
+/* Se o paciente tem 2 ou mais boletos em atraso, pergunta qual mensagem enviar. Retorna true quando abriu a pergunta. */
+function escolherMensagemBoleto(chave, id) {
+const reg = (dados['Boletos'] || []).find(x => String(x.ID) === String(id));
+if (!reg || !String(reg['Paciente'] || '').trim()) return false;
+const lista = atrasadosDoPaciente(reg['Paciente']);
+if (lista.length < 2) return false;
+abrirDialogo('Qual mensagem?', (primeiroNome(reg['Paciente'] || '') || 'Esse paciente') + ' tem ' + lista.length + ' boletos em atraso.', '', [
+{ rotulo: 'Cancelar' },
+{ rotulo: 'Só este boleto', acao: () => copiarMensagem(chave, 'Boletos', id, {}) },
+{ rotulo: 'Todos os atrasados (' + lista.length + ')', primario: true, acao: () => copiarMensagem(chave, 'Boletos', id, { lista: lista }) }
+]);
+return true;
+}
+/* registra o contato só no boleto clicado, ou em todos os que foram na mensagem combinada */
+function registrarContatoBoletos(id, lista) {
+(lista || [{ ID: id }]).forEach(r => executarAlternancia('Boletos', r.ID, 'contatoBoletoFeito'));
+}
+/* janela da lista de atrasados: do dia 1º do mês anterior até hoje */
+function inicioJanelaAtraso() {
+const [a, m] = dataHojeISO().split('-').map(Number);
+const ano = m === 1 ? a - 1 : a;
+const mes = m === 1 ? 12 : m - 1;
+return ano + '-' + String(mes).padStart(2, '0') + '-01';
+}
+function atrasadoNaJanela(r) {
+const venc = converterParaISO(r['Vencimento']);
+return boletoAtrasado(r) && !!venc && venc >= inicioJanelaAtraso();
+}
 const ENDERECO_CLINICA = 'The Place Business Center, 5º andar, sala 511, Rua Belo Horizonte, nº 19 - Adrianópolis, em frente ao banco Santander';
 function normalizarHora(txt) {
 const m = String(txt || '').trim().match(/(\d{1,2})\s*[:hH]\s*(\d{2})?/);
@@ -88,7 +135,6 @@ const mensagensCopiaveis = {};
 const ICONE_ZAP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.600 15.100L2 22l5-1.300A10 10 0 1 0 12 2zm0 18.200a8.200 8.200 0 0 1-4.200-1.200l-.3-.2-3 .8.8-2.900-.2-.3A8.200 8.200 0 1 1 12 20.200zm4.500-6.100c-.2-.1-1.500-.7-1.700-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.700 6.700 0 0 1-3.300-2.900c-.2-.4.200-.4.700-1.300.1-.2 0-.3 0-.5l-.8-1.800c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.200s1 2.600 1.100 2.800c.1.200 1.900 2.900 4.600 4.100 1.700.7 2.400.8 3.200.7.500-.1 1.500-.6 1.700-1.200.2-.6.2-1.100.2-1.200-.1-.1-.3-.2-.5-.3z"/></svg>';
 let popupBoleto = null;
 let painelPacientes = [];
-const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const MESES_NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 function boletoEmAberto(r) {
 return !igual(r['Status'], 'Pago') && !igual(r['Status'], 'Cancelado');
@@ -96,10 +142,6 @@ return !igual(r['Status'], 'Pago') && !igual(r['Status'], 'Cancelado');
 function boletoAtrasado(r) {
 const venc = converterParaISO(r['Vencimento']);
 return boletoEmAberto(r) && ((venc && venc < dataHojeISO()) || (!venc && igual(r['Status'], 'Atrasado')));
-}
-function rotuloMes(ym) {
-const [a, m] = ym.split('-');
-return MESES_ABREV[Number(m) - 1] + '/' + a;
 }
 function nomeMes(ym) {
 const [a, m] = ym.split('-');
@@ -114,8 +156,7 @@ if (f.tipo === 'todos') lista = todos;
 else if (f.tipo === 'atrasados') lista = todos.filter(boletoAtrasado);
 else if (f.tipo === 'vencer') lista = todos.filter(r => boletoEmAberto(r) && !boletoAtrasado(r));
 else if (f.tipo === 'pagos') lista = todos.filter(r => igual(r['Status'], 'Pago'));
-else if (f.tipo === 'mes') lista = todos.filter(r => boletoAtrasado(r) && converterParaISO(r['Vencimento']).startsWith(f.valor));
-else if (f.tipo === 'paciente') lista = todos.filter(r => boletoEmAberto(r) && igual(r['Paciente'], f.valor));
+else if (f.tipo === 'paciente') lista = todos.filter(r => atrasadoNaJanela(r) && igual(r['Paciente'], f.valor));
 return lista.sort((a, b) => (converterParaISO(a['Vencimento']) || '9999').localeCompare(converterParaISO(b['Vencimento']) || '9999'));
 }
 function abrirPopupBoleto(tipo, valor) {
@@ -137,9 +178,13 @@ const f = popupBoleto;
 const hoje = dataHojeISO();
 const lista = boletosDoPopup();
 const nomes = { todos: 'Todos os boletos', atrasados: 'Boletos em atraso', vencer: 'Boletos a vencer', pagos: 'Boletos pagos' };
-const titulo = f.tipo === 'mes' ? 'Em atraso — ' + nomeMes(f.valor) : f.tipo === 'paciente' ? f.valor : nomes[f.tipo];
+const titulo = f.tipo === 'paciente' ? f.valor : nomes[f.tipo];
 const total = somarValores(lista, 'Valor');
-const sub = lista.length + (lista.length === 1 ? ' boleto' : ' boletos') + ' · ' + formatarMoeda(total);
+let sub = lista.length + (lista.length === 1 ? ' boleto' : ' boletos') + ' · ' + formatarMoeda(total);
+if (f.tipo === 'paciente') {
+const antigos = atrasadosDoPaciente(f.valor).length - lista.length;
+sub += ' · de ' + formatarData(inicioJanelaAtraso()) + ' até hoje' + (antigos > 0 ? ' (+' + antigos + ' mais antigo' + (antigos === 1 ? '' : 's') + ')' : '');
+}
 const corpo = lista.length ? lista.map(r => {
 const venc = converterParaISO(r['Vencimento']);
 const pago = igual(r['Status'], 'Pago');
@@ -211,43 +256,31 @@ const atrasados = abertos.filter(boletoAtrasado);
 const aVencer = abertos.length - atrasados.length;
 const pagos = todos.filter(r => igual(r['Status'], 'Pago')).length;
 const ativo = (t, v) => (popupBoleto && popupBoleto.tipo === t && popupBoleto.valor === (v || '')) ? ' ativo' : '';
-const porMes = {};
-atrasados.forEach(r => {
-const venc = converterParaISO(r['Vencimento']);
-if (!venc) return;
-const ym = venc.slice(0, 7);
-if (!porMes[ym]) porMes[ym] = { qtd: 0, soma: 0 };
-porMes[ym].qtd++;
-porMes[ym].soma += parseNumero(r['Valor']);
-});
-const meses = Object.keys(porMes).sort();
-const htmlMeses = meses.length ? meses.map(ym => {
-const m = porMes[ym];
-return '<button type="button" class="bol-mes atraso' + ativo('mes', ym) + '" onclick="abrirPopupBoleto(' + "'mes', '" + ym + "'" + ')">' +
-'<div class="m">' + rotuloMes(ym) + '</div><div class="q">' + m.qtd + (m.qtd === 1 ? ' em atraso' : ' em atraso') + '</div><div class="v">' + formatarMoeda(m.soma) + '</div></button>';
-}).join('') : '<div class="bol-dica">Nenhum boleto em atraso. 🎉</div>';
 const porPac = {};
-atrasados.forEach(r => {
+atrasados.filter(atrasadoNaJanela).forEach(r => {
 const nome = String(r['Paciente'] || '').trim();
 if (!nome) return;
 const chave = nome.toLowerCase();
 const venc = converterParaISO(r['Vencimento']);
-if (!porPac[chave]) porPac[chave] = { nome, qtd: 0, soma: 0, maisAntigo: venc || hoje };
-porPac[chave].qtd++;
-porPac[chave].soma += parseNumero(r['Valor']);
-if (venc && venc < porPac[chave].maisAntigo) porPac[chave].maisAntigo = venc;
+if (!porPac[chave]) porPac[chave] = { nome, qtd: 0, soma: 0, primeiro: venc, ultimo: venc };
+const p = porPac[chave];
+p.qtd++;
+p.soma += parseNumero(r['Valor']);
+if (venc < p.primeiro) p.primeiro = venc;
+if (venc > p.ultimo) p.ultimo = venc;
 });
-const devedores = Object.values(porPac).sort((a, b) => a.maisAntigo.localeCompare(b.maisAntigo)).slice(0, 6);
+const devedores = Object.values(porPac).sort((a, b) => a.primeiro.localeCompare(b.primeiro) || a.nome.localeCompare(b.nome));
 painelPacientes = devedores.map(d => d.nome);
 const htmlDev = devedores.length ? devedores.map((d, i) => {
-const dias = diasEntre(d.maisAntigo, hoje);
+const periodo = d.primeiro === d.ultimo ? 'vencimento ' + formatarData(d.primeiro) : 'vencimentos de ' + formatarData(d.primeiro) + ' a ' + formatarData(d.ultimo);
 return '<button type="button" class="bol-dev' + ativo('paciente', d.nome) + '" onclick="abrirDevedor(' + i + ')">' +
 '<div class="n">' + escaparHTML(d.nome) + '</div>' +
-'<div class="d"><b>' + dias + (dias === 1 ? ' dia' : ' dias') + '</b> de atraso · ' + d.qtd + (d.qtd === 1 ? ' boleto' : ' boletos') + ' · ' + formatarMoeda(d.soma) + '</div></button>';
-}).join('') : '<div class="bol-dica">Nenhum boleto em atraso.</div>';
+'<div class="d"><b>' + d.qtd + (d.qtd === 1 ? ' boleto' : ' boletos') + ' em atraso</b> · ' + formatarMoeda(d.soma) + ' · ' + periodo + '</div></button>';
+}).join('') : '<div class="bol-dica">Nenhum boleto em atraso neste período. 🎉</div>';
+const antigos = atrasados.filter(r => !atrasadoNaJanela(r));
+const htmlAntigos = antigos.length ? '<div class="bol-dica">Fora deste período há mais ' + antigos.length + (antigos.length === 1 ? ' boleto' : ' boletos') + ' em atraso (' + formatarMoeda(somarValores(antigos, 'Valor')) + '). Veja no botão “Em atraso”, abaixo.</div>' : '';
 el.innerHTML =
-'<div class="bol-secao"><h4>Atrasados por mês de vencimento</h4><div class="bol-meses">' + htmlMeses + '</div></div>' +
-'<div class="bol-secao"><h4>Mais tempo em atraso</h4><div class="bol-devedores">' + htmlDev + '</div></div>' +
+'<div class="bol-secao"><h4>Em atraso de ' + formatarData(inicioJanelaAtraso()) + ' até ' + formatarData(hoje) + '</h4><div class="bol-lista">' + htmlDev + '</div>' + htmlAntigos + '</div>' +
 '<div class="bol-secao"><h4>Ver lista completa</h4><div class="bol-chips">' +
 '<button type="button" class="bol-chip' + ativo('atrasados') + '" onclick="abrirPopupBoleto(' + "'atrasados'" + ')">Em atraso (' + atrasados.length + ')</button>' +
 '<button type="button" class="bol-chip' + ativo('vencer') + '" onclick="abrirPopupBoleto(' + "'vencer'" + ')">A vencer (' + aVencer + ')</button>' +

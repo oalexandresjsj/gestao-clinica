@@ -68,12 +68,16 @@ const d = String(tel || '').replace(/\D/g, '');
 if (!d) return;
 copiarTexto(d, 'Contato copiado: ' + d);
 }
-function copiarMensagem(chave, aba, id) {
+function copiarMensagem(chave, aba, id, escolha) {
+/* escolha: resposta da pergunta "este boleto ou todos os atrasados"; escolha.lista = mensagem combinada */
+if (aba === 'Boletos' && !escolha && escolherMensagemBoleto(chave, id)) return;
+const lista = escolha && escolha.lista;
 let texto = mensagensCopiaveis[chave] || '';
 if (aba === 'Boletos' || aba === 'Agenda' || aba === 'Orçamentos') {
 const reg = (dados[aba] || []).find(x => String(x.ID) === String(id));
 if (reg) texto = aba === 'Agenda' ? mensagemAgenda(reg) : (aba === 'Orçamentos' ? mensagemLeadPadrao(reg) : mensagemBoleto(reg));
 }
+if (lista) texto = mensagemBoletosPaciente(lista);
 if (!texto) return;
 const depois = () => {
 mostrarToast('Mensagem copiada! É só colar no WhatsApp.');
@@ -88,6 +92,7 @@ perguntarSimNao('Mensagem copiada!', 'Você já entrou em contato com ' + primei
 return;
 }
 if (aba === 'Orçamentos') { perguntarSimNao('Mensagem copiada!', 'Você já enviou a mensagem ao paciente? Se sim, registro o contato feito e agendo o próximo.', () => executarAlternancia(aba, id, 'contatoOrcamento'), null); return; }
+if (aba === 'Boletos') { perguntarSimNao('Mensagem copiada!', 'Você já enviou a mensagem ao paciente? Se sim, vamos registrar o contato ' + (lista ? 'nos ' + lista.length + ' boletos.' : 'neste boleto.'), () => registrarContatoBoletos(id, lista), null); return; }
 if (aba) perguntarSimNao('Mensagem copiada!', 'Você já enviou a mensagem ao paciente? Se sim, vamos registrar que ele foi avisado.', () => executarAlternancia(aba, id, aba === 'Agenda' ? 'contatoAgendaFeito' : 'contatoBoletoFeito'), null);
 };
 const fallback = () => {

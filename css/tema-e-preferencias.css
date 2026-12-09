@@ -21,7 +21,7 @@ html[data-tema="escuro"] .ag-dia .n, html[data-tema="escuro"] .ag-dia .d { color
 html[data-tema="escuro"] .ag-dia.hoje .d { color: var(--orange); }
 html[data-tema="escuro"] .st-chip.ativo { background: var(--blue); color: #fff; }
 html[data-tema="escuro"] .icon-btn.delete { background: #3A2326; }
-html[data-tema="escuro"] .boletos-kpi.atrasado, html[data-tema="escuro"] .bol-mes.atraso { background: #3A2326; }
+html[data-tema="escuro"] .boletos-kpi.atrasado { background: #3A2326; }
 html[data-tema="escuro"] .boletos-kpi.vencer { background: #3A3320; }
 html[data-tema="escuro"] .boletos-kpi.ganho { background: #1F3A30; }
 html[data-tema="escuro"] .ag-item { background: #232B36; border-color: #323B48; }

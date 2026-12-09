@@ -185,11 +185,14 @@
     if (d.length===8 || d.length===9) return '5592'+d;
     return d.length>=10 ? d : '';
   }
-  window.copiarMensagem = function(chave, aba, id){
+  window.copiarMensagem = function(chave, aba, id, escolha){
     if (!mob() || typeof copiarOrig !== 'function') return copiarOrig.apply(this, arguments);
+    if (aba === 'Boletos' && !escolha && escolherMensagemBoleto(chave, id)) return;
+    var lista = escolha && escolha.lista;
     var reg = (dados[aba]||[]).find(function(x){ return String(x.ID)===String(id); });
     var texto = (typeof mensagensCopiaveis!=='undefined' && mensagensCopiaveis[chave]) || '';
     if (reg) { try { texto = aba==='Agenda' ? mensagemAgenda(reg) : (aba==='Orçamentos' ? mensagemLeadPadrao(reg) : mensagemBoleto(reg)); } catch(e){} }
+    if (lista) texto = mensagemBoletosPaciente(lista);
     var tel = reg ? numeroWpp(obterTelefonePaciente(reg['Paciente']||'') || (reg['Telefone']||'')) : '';
     if (!texto) return copiarOrig.apply(this, arguments);
     if (!tel) {
@@ -197,7 +200,7 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).catch(cp); else cp();
       var nm = primeiroNome((reg && reg['Paciente']) || '') || 'Esse paciente';
       var acaoEnv = aba==='Agenda' ? 'contatoAgendaFeito' : (aba==='Orçamentos' ? 'contatoOrcamento' : 'contatoBoletoFeito');
-      perguntarSimNao('Sem telefone cadastrado', nm + ' não tem telefone na aba Pacientes, então não consegui abrir o WhatsApp. A mensagem foi copiada. Você já enviou?', function(){ executarAlternancia(aba, id, acaoEnv); }, null);
+      perguntarSimNao('Sem telefone cadastrado', nm + ' não tem telefone na aba Pacientes, então não consegui abrir o WhatsApp. A mensagem foi copiada. Você já enviou?', function(){ if (aba === 'Boletos') registrarContatoBoletos(id, lista); else executarAlternancia(aba, id, acaoEnv); }, null);
       return;
     }
     // copia a mensagem em silêncio (caso o WhatsApp não encontre o contato, é só colar) e abre a conversa com o texto pronto
@@ -215,7 +218,7 @@
         perguntarSimNao('Conseguiu entrar em contato?', 'Você já entrou em contato com ' + nome + '? Se o WhatsApp não achou o contato, a mensagem já está copiada para você colar.', function(){ executarAlternancia('Agenda', id, 'contatoAgendaFeito'); }, null); return;
       }
       if (aba === 'Orçamentos') { perguntarSimNao('Conseguiu entrar em contato?', 'Você já enviou a mensagem ao paciente? Se sim, registro o contato feito e agendo o próximo. Se o WhatsApp não achou o contato, a mensagem já está copiada para você colar.', function(){ executarAlternancia(aba, id, 'contatoOrcamento'); }, null); return; }
-      perguntarSimNao('Conseguiu entrar em contato?', 'Você já enviou a mensagem ao paciente? Se sim, vamos registrar que ele foi avisado. Se o WhatsApp não achou o contato, a mensagem já está copiada para você colar.', function(){ executarAlternancia(aba, id, 'contatoBoletoFeito'); }, null);
+      perguntarSimNao('Conseguiu entrar em contato?', 'Você já enviou a mensagem ao paciente? Se sim, vamos registrar que ele foi avisado. Se o WhatsApp não achou o contato, a mensagem já está copiada para você colar.', function(){ registrarContatoBoletos(id, lista); }, null);
     }, 1200);
   };
 
