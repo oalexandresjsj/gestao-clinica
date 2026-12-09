@@ -404,6 +404,8 @@
     var el = e.target && e.target.closest ? e.target.closest('[data-gc-pac]') : null;
     if (!el) return;
     var nome = el.getAttribute('data-gc-pac'); if (!nome) return;
+    // Celular: com o cartão da agenda fechado, tocar no nome só abre os detalhes (celular.js)
+    if (window.matchMedia('(max-width: 700px)').matches && el.closest('#agendaGrade .ag-item:not(.aberto)')) return;
     e.preventDefault(); e.stopPropagation();
     window.gcAbrirPerfilPaciente(nome);
   }, true);
