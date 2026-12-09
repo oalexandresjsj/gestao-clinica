@@ -215,6 +215,8 @@ function ntEhLista(r) {
 function ntPodeEditar(r) {
   if (!r) return true;
   if (ntMinha(r)) return true;
+  // Administrador olhando a nota de outra pessoa que não foi para ele (aba "Notas da equipe"): só leitura
+  if (ntEhAdmin() && !ntNaCompartilhadas(r)) return false;
   if (r['Equipe'] === 'editar') return true;
   return ntEhLista(r);
 }
@@ -1386,6 +1388,9 @@ function ntAlternarFeita(id) {
     ntSalvar(ed);
     return;
   }
+  // Nota que não está aberta: confere a permissão antes de gravar o status
+  const reg0 = ntPorId(id);
+  if (document.body.classList.contains('gc-ro') || (reg0 && !ntPodeEditar(reg0))) { mostrarToast('Você só pode ver as notas.'); return; }
   alternarNotaFeita(id);
 }
 async function ntMoverLixeira() {
