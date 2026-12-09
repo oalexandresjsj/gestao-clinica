@@ -175,6 +175,18 @@ const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
 const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
 const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
 const NT_FILTROS = [['todas', 'Todas as notas'], ['hoje', 'Para hoje'], ['feitas', 'Concluídas'], ['lixeira', 'Lixeira']];
+// Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica amarela.
+const NT_CORES = [['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
+const NT_COR_PADRAO = NT_CORES[0][0];
+function ntCorValida(c) {
+  c = String(c || '').trim().toUpperCase();
+  return /^#[0-9A-F]{6}$/.test(c) && c !== '#FFFFFF' ? c : '';   // só aceita #RRGGBB (vai direto para o style)
+}
+function ntCorDe(r) { return ntCorValida(r && r['Cor']) || NT_COR_PADRAO; }
+function ntCorDoEditor(ed) {
+  if (ed.extra['Cor'] !== undefined) return ntCorValida(ed.extra['Cor']) || NT_COR_PADRAO;
+  return ntCorDe(ntPorId(ed.id));
+}
 
 function ntEl(id) { return document.getElementById(id); }
 function ntApagada(r) { return !!r['Excluída em']; }
@@ -199,10 +211,10 @@ function ntTitulo(r) {
   const prim = ntTextoPuro(String(r['Nota'] || '').trim().split(/\n/)[0]).trim();
   return prim ? (prim.length > 80 ? prim.slice(0, 80).trim() + '…' : prim) : 'Sem título';
 }
-function ntResumo(r) {
+// Texto da nota sem a linha que já virou título (nota sem título: a 1ª linha é o título)
+function ntCorpo(r) {
   const corpo = String(r['Nota'] || '');
-  const txt = String(r['Título'] || '').trim() ? corpo : corpo.split(/\n/).slice(1).join('\n');   // nota sem título: a 1ª linha já é o título
-  return ntTextoPuro(txt).replace(/\s+/g, ' ').trim().slice(0, 160);
+  return String(r['Título'] || '').trim() ? corpo : corpo.split(/\n/).slice(1).join('\n');
 }
 function ntContaTarefas(md) {
   const todas = String(md || '').match(/^\s*[-*•]\s*\[[ xX]\]/gm) || [];
@@ -343,7 +355,7 @@ function renderizarNotas() {
           '<div class="nt2-lista-cab" id="ntListaCab"></div>' +
           '<div class="nt2-itens" id="ntItens"></div>' +
         '</section>' +
-        '<section class="nt2-editor" id="ntEditor"></section>' +
+        '<section class="nt2-editor" id="ntEditor" onclick="if(event.target===this)ntFechar()"></section>' +
       '</div>';
     if (NT.ed) ntMontarEditor(NT.ed); else ntEditorVazio();
   }
@@ -415,12 +427,11 @@ function ntRenderItens() {
       ? '<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
       : '';
     const check = lix ? '' : '<button type="button" class="nt2-feito' + (feita ? ' ok' : '') + '" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); ntAlternarFeita(\'' + id + '\')">' + (feita ? '✓' : '') + '</button>';
-    const resumo = ntResumo(r);
-    return '<div class="nt2-item' + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" role="button" tabindex="0" onclick="ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
-      check +
+    const corpo = ntCorpo(r).trim();
+    return '<div class="nt2-item nt2-cor' + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="if(!event.target.closest(\'a\'))ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
       '<div class="nt2-item-txt">' +
-        '<div class="nt2-item-topo"><span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span><span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
-        (resumo ? '<div class="nt2-item-res">' + escaparHTML(resumo) + '</div>' : '') +
+        '<div class="nt2-item-topo">' + check + '<span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span><span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
+        (corpo ? '<div class="nt2-item-res nt2-ler">' + ntMarkdown(corpo) + '</div>' : '') +
         (chips.length ? '<div class="nt2-item-chips">' + chips.join('') + '</div>' : '') +
         acoes +
       '</div></div>';
@@ -492,8 +503,8 @@ function ntAbrir(id) {
 function ntEditorVazio() {
   const el = ntEl('ntEditor');
   if (!el) return;
-  ntEl('nt2').classList.remove('com-editor');
-  el.innerHTML = '<div class="nt2-ed-vazio"><p>Escolha uma nota na lista ou crie uma nova.</p><button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button></div>';
+  ntEl('nt2').classList.remove('com-editor');   // fecha a janela central
+  el.innerHTML = '';
 }
 function ntMostrarEditorCelular() { const n = ntEl('nt2'); if (n) n.classList.add('com-editor'); }
 function ntMontarEditor(ed) {
@@ -506,9 +517,8 @@ function ntMontarEditor(ed) {
   const hn = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
   const btn = (acao, rot, titulo) => '<button type="button" onmousedown="event.preventDefault()" onclick="ntFormatar(\'' + acao + '\')" title="' + titulo + '">' + rot + '</button>';
   el.innerHTML =
-    '<div class="nt2-ed' + (ro ? ' so-ver' : '') + '">' +
+    '<div class="nt2-ed nt2-cor' + (ro ? ' so-ver' : '') + '" id="ntJanela" role="dialog" aria-modal="true" aria-label="Nota" style="--cor:' + ntCorDoEditor(ed) + '">' +
       '<div class="nt2-ed-topo">' +
-        '<button type="button" class="nt2-voltar" onclick="ntFechar()" title="Voltar para a lista">‹ Notas</button>' +
         '<span class="nt2-estado" id="ntEstado"></span>' +
         '<div class="nt2-ed-acoes">' +
           (lix
@@ -528,6 +538,8 @@ function ntMontarEditor(ed) {
         '<label><input type="time" id="ntHora"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true)"></label>' +
         '<span class="nt2-datas" id="ntDatas"></span>' +
       '</div>' +
+      (ro ? '' : '<div class="nt2-cores" id="ntCores" role="radiogroup" aria-label="Cor da nota">' + NT_CORES.map(([c, nome]) =>
+        '<button type="button" role="radio" style="--cor:' + c + '" data-cor="' + c + '" title="' + nome + '" aria-label="' + nome + '" onclick="ntMudarCor(\'' + c + '\')"></button>').join('') + '</div>') +
       (ro ? '' :
       '<div class="nt2-barra" id="ntBarra">' +
         btn('negrito', '<b>B</b>', 'Negrito (Ctrl+B)') + btn('italico', '<i>I</i>', 'Itálico (Ctrl+I)') + btn('titulo', 'T', 'Título de seção') +
@@ -556,6 +568,30 @@ function ntAtualizarExtras(ed) {
   if (ag) ag.innerHTML = reg ? htmlAgendamentoNota(reg, escaparAtributo(reg.ID)) : '';
   const ds = ntEl('ntDatas');
   if (ds) ds.textContent = reg && reg['Criado em'] ? 'Criada ' + ntQuando(reg['Criado em']) + (reg['Atualizado em'] ? ' · editada ' + ntQuando(reg['Atualizado em']) : '') : (ed.novo ? 'Nota nova' : '');
+  ntPintarJanela(ed);
+}
+// Pinta a janela com a cor da nota e marca a bolinha escolhida
+function ntPintarJanela(ed) {
+  const jan = ntEl('ntJanela');
+  if (!jan || ed !== NT.ed) return;
+  const cor = ntCorDoEditor(ed);
+  jan.style.setProperty('--cor', cor);
+  (ntEl('ntCores') ? ntEl('ntCores').querySelectorAll('button') : []).forEach(b => {
+    const sel = b.dataset.cor === cor;
+    b.classList.toggle('sel', sel);
+    b.setAttribute('aria-checked', sel ? 'true' : 'false');
+  });
+}
+function ntMudarCor(cor) {
+  const ed = NT.ed;
+  if (!ed || ntSoVer() || !ntCorValida(cor)) return;
+  ed.extra['Cor'] = cor;
+  const reg = ntPorId(ed.id);
+  if (reg) reg['Cor'] = cor;   // mostra na hora; o salvamento confirma
+  ed.sujo = true;
+  ntPintarJanela(ed);
+  ntRenderItens();
+  ntSalvar(ed);
 }
 function ntModo(modo, foco) {
   const ed = NT.ed;
@@ -929,6 +965,15 @@ function ntTecla(e) {
   ntDigitou(); ntAjustarAltura();
 }
 
+// Esc fecha a janela da nota (salvando antes), se nenhuma outra janela estiver por cima
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.isComposing || !NT.ed) return;
+  const n = ntEl('nt2');
+  if (!n || !n.classList.contains('com-editor') || !n.offsetParent) return;
+  if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('#ntEditor')) return;
+  e.preventDefault();
+  ntFechar();
+});
 // Salva ao sair do app/aba e tenta de novo quando a internet volta
 document.addEventListener('visibilitychange', () => { if (document.hidden && NT.ed && (NT.ed.sujo || NT.ed.timer)) ntSalvar(NT.ed); });
 window.addEventListener('pagehide', () => { if (NT.ed && (NT.ed.sujo || NT.ed.timer)) { if (NT.ed.campos) ntGuardarRascunho(NT.ed); ntSalvar(NT.ed); } });
