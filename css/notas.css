@@ -204,3 +204,5 @@ html .nt2-cor .nt2-ler a { color: #1D4ED8; }
 .nt2-cv-mic, .nt2-cv-env { border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .nt2-cv-mic.ouvindo { background: #DC2626; color: #fff; border-color: #DC2626; }
 @media (max-width: 700px) { .nt2-cv-form textarea { font-size: 16px; } }
+
+.nt2-dono { margin-left: auto; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border, #ccc); border-radius: 8px; background: transparent; color: inherit; }
