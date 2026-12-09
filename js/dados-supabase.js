@@ -119,6 +119,11 @@
     saida['_tarefas'] = rt.data || [];
     saida['_compartilhamentos'] = rcp.data || [];
     saida['_colegas'] = rcol.data || [];
+    // Administrador: nomes de todos os usuários (inclusive inativos), para mostrar de quem é cada nota
+    if (window.gcPerfil && window.gcPerfil.papel === 'admin') {
+      const rpf = await sb.from('perfis').select('id,nome');
+      (rpf.data || []).forEach(p => { if (!saida['_colegas'].some(c => String(c.id) === String(p.id))) saida['_colegas'].push({ id: p.id, nome: p.nome }); });
+    }
     return saida;
   }
 

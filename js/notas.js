@@ -199,6 +199,15 @@ function ntPorId(id) { return (dados['Notas'] || []).find(r => String(r.ID) === 
 function ntEu() { return String((window.gcPerfil && window.gcPerfil.id) || ''); }
 // Nota minha: criada por mim (notas antigas sem autor também contam como minhas)
 function ntMinha(r) { return !r['Criado por'] || String(r['Criado por']) === ntEu(); }
+// Administrador: o banco libera a leitura de todas as notas; aqui elas entram em "Minhas notas" com o nome do dono
+function ntEhAdmin() { return !!(window.gcPerfil && window.gcPerfil.papel === 'admin'); }
+function ntNaMinhasArea(r) { return ntMinha(r) || ntEhAdmin(); }
+// Compartilhada comigo: de outra pessoa. Para o administrador, só as que de fato foram abertas para ele
+function ntNaCompartilhadas(r) {
+  if (ntMinha(r)) return false;
+  if (!ntEhAdmin()) return true;
+  return !!r['Equipe'] || (dados['_compartilhamentos'] || []).some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === ntEu());
+}
 // Pode alterar a nota? Dono, equipe com "editar" ou compartilhamento com "editar"
 function ntPodeEditar(r) {
   if (!r) return true;
@@ -404,12 +413,12 @@ function renderizarNotas() {
 }
 function ntContar(filtro) {
   const hoje = dataHojeISO();
-  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntPassaFiltro(r, filtro, hoje)).length;
+  return (dados['Notas'] || []).filter(r => ntNaMinhasArea(r) && ntPassaFiltro(r, filtro, hoje)).length;
 }
 function ntContarArea(area) {
   const hoje = dataHojeISO();
   if (area === 'tarefas') return ntTarefasMinhas().filter(x => x.t.situacao !== 'concluida').length;
-  if (area === 'compartilhadas') return (dados['Notas'] || []).filter(r => !ntMinha(r) && ntPassaFiltro(r, 'todas', hoje)).length;
+  if (area === 'compartilhadas') return (dados['Notas'] || []).filter(r => ntNaCompartilhadas(r) && ntPassaFiltro(r, 'todas', hoje)).length;
   return ntContar('todas');
 }
 function ntPassaFiltro(r, filtro, hoje) {
@@ -450,8 +459,8 @@ function ntListaFiltrada() {
   const compartilhadas = NT.area === 'compartilhadas';
   return (dados['Notas'] || [])
     .filter(r => (compartilhadas
-        ? !ntMinha(r) && ntPassaFiltro(r, 'todas', hoje)
-        : ntMinha(r) && ntPassaFiltro(r, NT.filtro, hoje))
+        ? ntNaCompartilhadas(r) && ntPassaFiltro(r, 'todas', hoje)
+        : ntNaMinhasArea(r) && ntPassaFiltro(r, NT.filtro, hoje))
       && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
     .sort((a, b) => {
       if (NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
@@ -485,8 +494,8 @@ function ntRenderItens() {
       chips.push('<span class="nt2-chip">' + (ntPodeEditar(r) ? 'Pode editar' : 'Só ver') + '</span>');
     } else if (r['Equipe']) chips.push('<span class="nt2-chip">Equipe: ' + (r['Equipe'] === 'editar' ? 'pode editar' : 'só ver') + '</span>');
     if (ntLerRascunho(r.ID)) chips.push('<span class="nt2-chip rasc" title="Há alterações guardadas só neste aparelho">rascunho</span>');
-    const acoes = lix
-      ? '<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
+    const acoes = lix && ntPodeEditar(r)
+      ?'<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
       : '';
     const check = lix ? '' : '<button type="button" class="nt2-feito' + (feita ? ' ok' : '') + '" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); ntAlternarFeita(\'' + id + '\')">' + (feita ? '✓' : '') + '</button>';
     const corpo = ntCorpo(r).trim();
