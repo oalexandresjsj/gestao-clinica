@@ -263,10 +263,29 @@ function ntCorpo(r) {
   const corpo = String(r['Nota'] || '');
   return String(r['Título'] || '').trim() ? corpo : corpo.split(/\n/).slice(1).join('\n');
 }
+// Linha de tarefa: "☐ texto" / "☑ texto" (formato atual) ou "- [ ] texto" / "- [x] texto" (notas antigas)
+function ntTarefaLinha(l) {
+  let m;
+  if ((m = /^\s*(?:[-*•]\s*)?\[([ xX])\]\s*(.*)$/.exec(l))) return { ok: m[1].toLowerCase() === 'x', txt: m[2] };
+  if ((m = /^\s*([☐☑])\s*(.*)$/.exec(l))) return { ok: m[1] === '☑', txt: m[2] };
+  return null;
+}
+// Mostra as caixas antigas "[ ]" como ☐ na janela de edição (o texto só muda se você editar a nota)
+function ntParaVisual(md) {
+  return String(md || '').replace(/^(\s*)(?:[-*•]\s*)?\[([ xX])\](?=\s|$)/gm, (m, ind, x) => ind + (x.trim() ? '☑' : '☐'));
+}
+// Ao digitar "[ ]" seguido de espaço no começo da linha, vira ☐ sozinho
+function ntAutoCaixa(ta) {
+  const v = ta.value, a = ta.selectionStart;
+  const ini = v.lastIndexOf('\n', a - 1) + 1;
+  const m = /^(\s*)(?:[-*•]\s*)?\[([ xX]?)\]\s$/.exec(v.slice(ini, a));
+  if (!m) return;
+  ta.setRangeText(m[1] + (m[2].trim() ? '☑' : '☐') + ' ', ini, a, 'end');
+}
 function ntContaTarefas(md) {
-  const todas = String(md || '').match(/^\s*[-*•]\s*\[[ xX]\]/gm) || [];
-  const ok = String(md || '').match(/^\s*[-*•]\s*\[[xX]\]/gm) || [];
-  return todas.length ? { ok: ok.length, total: todas.length } : null;
+  let total = 0, ok = 0;
+  String(md || '').split('\n').forEach(l => { const t = ntTarefaLinha(l); if (t) { total++; if (t.ok) ok++; } });
+  return total ? { ok: ok, total: total } : null;
 }
 function ntUrlSegura(u) {
   u = String(u || '').trim();
@@ -298,10 +317,11 @@ function ntMarkdown(md) {
   const abrir = (tipo) => { if (lista !== tipo) { fechar(); h += tipo === 'ol' ? '<ol>' : (tipo === 'tarefa' ? '<ul class="nt2-tarefas">' : '<ul>'); lista = tipo; } };
   linhas.forEach((l, i) => {
     let m;
-    if ((m = /^\s*[-*•]\s*\[([ xX])\]\s*(.*)$/.exec(l))) {
+    const t = ntTarefaLinha(l);
+    if (t) {
       abrir('tarefa');
-      const ok = m[1].toLowerCase() === 'x';
-      h += '<li class="nt2-tarefa' + (ok ? ' ok' : '') + '"><button type="button" class="nt2-ck" data-linha="' + i + '" title="' + (ok ? 'Desmarcar' : 'Marcar') + '">' + (ok ? '✓' : '') + '</button><span>' + ntInline(m[2]) + '</span></li>';
+      const ok = t.ok;
+      h += '<li class="nt2-tarefa' + (ok ? ' ok' : '') + '"><button type="button" class="nt2-ck" data-linha="' + i + '" title="' + (ok ? 'Desmarcar' : 'Marcar') + '">' + (ok ? '✓' : '') + '</button><span>' + ntInline(t.txt) + '</span></li>';
     } else if ((m = /^\s*[-*•]\s+(.*)$/.exec(l))) { abrir('ul'); h += '<li>' + ntInline(m[1]) + '</li>'; }
     else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { abrir('ol'); h += '<li>' + ntInline(m[1]) + '</li>'; }
     else if ((m = /^(#{1,3})\s+(.*)$/.exec(l))) { fechar(); const n = m[1].length + 1; h += '<h' + n + '>' + ntInline(m[2]) + '</h' + n + '>'; }
@@ -648,11 +668,11 @@ function ntMontarEditor(ed) {
         '<span class="sep"></span>' + btn('link', '🔗', 'Link (Ctrl+K)') +
         '<button type="button" class="nt2-modo" id="ntBtnModo" onclick="ntModo(NT.ed && NT.ed.modo === \'ler\' ? \'editar\' : \'ler\', true)"></button>' +
       '</div>') +
-      '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
+      '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntAutoCaixa(this); ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
       '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
     '</div>';
   ntEl('ntTitulo').value = ed.campos['Título'];
-  ntEl('ntTexto').value = ed.campos['Nota'];
+  ntEl('ntTexto').value = ntParaVisual(ed.campos['Nota']);
   ntEl('ntData').value = ed.campos['Data'] || '';
   ntEl('ntHora').value = hn;
   ntEl('nt2').classList.add('com-editor');
@@ -855,7 +875,10 @@ function ntAlternarTarefa(i) {
   if (!ta) return;
   const L = ta.value.split('\n');
   if (L[i] == null) return;
-  L[i] = L[i].replace(/^(\s*[-*•]\s*\[)([ xX])(\])/, (m, a, x, c) => a + (x.trim() ? ' ' : 'x') + c);
+  const t = ntTarefaLinha(L[i]);
+  if (!t) return;
+  const recuo = L[i].match(/^\s*/)[0];
+  L[i] = recuo + (t.ok ? '☐' : '☑') + ' ' + t.txt;   // troca para o formato novo (☐/☑)
   ta.value = L.join('\n');
   ntModo(NT.ed.modo);
   ntDigitou(true);
@@ -1130,7 +1153,7 @@ function ntFormatar(acao) {
   if (acao === 'negrito') return ntEnvolver('**', '**', 'negrito');
   if (acao === 'italico') return ntEnvolver('*', '*', 'itálico');
   if (acao === 'link') return ntLink();
-  ntPrefixo({ titulo: '## ', lista: '- ', numerada: '1. ', tarefa: '- [ ] ' }[acao]);
+  ntPrefixo({ titulo: '## ', lista: '- ', numerada: '1. ', tarefa: '☐ ' }[acao]);
 }
 function ntEnvolver(antes, depois, exemplo) {
   const ta = ntEl('ntTexto');
@@ -1151,7 +1174,7 @@ function ntLink() {
   ta.setSelectionRange(ini, ini + 8);
   ntDigitou(); ntAjustarAltura();
 }
-const NT_MARCAS = /^(\s*)(#{1,3}\s+|[-*•]\s*\[[ xX]\]\s*|[-*•]\s+|\d+[.)]\s+)/;
+const NT_MARCAS = /^(\s*)(#{1,3}\s+|[☐☑]\s*|[-*•]\s*\[[ xX]\]\s*|[-*•]\s+|\d+[.)]\s+)/;
 function ntPrefixo(pref) {
   const ta = ntEl('ntTexto');
   const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
@@ -1159,6 +1182,7 @@ function ntPrefixo(pref) {
   let fim = v.indexOf('\n', b); if (fim < 0) fim = v.length;
   const linhas = v.slice(ini, fim).split('\n');
   const jaTem = (l) => pref === '1. ' ? /^\s*\d+[.)]\s/.test(l) : (pref === '- ' ? /^\s*[-*•]\s+(?!\[[ xX]\])/.test(l) : l.trimStart().startsWith(pref.trim()));
+  // (☐ e ☑ são tratados pelo startsWith acima)
   const tirar = linhas.filter(l => l.trim()).every(jaTem);
   let n = 0;
   const novo = linhas.map(l => {
@@ -1183,12 +1207,12 @@ function ntTecla(e) {
   const ta = e.target, a = ta.selectionStart;
   if (a !== ta.selectionEnd) return;
   const v = ta.value, ini = v.lastIndexOf('\n', a - 1) + 1;
-  const m = /^(\s*)([-*•]\s*\[[ xX]\]\s*|[-*•]\s+|(\d+)([.)])\s+)(.*)$/.exec(v.slice(ini, a));
+  const m = /^(\s*)([☐☑]\s+|[-*•]\s*\[[ xX]\]\s*|[-*•]\s+|(\d+)([.)])\s+)(.*)$/.exec(v.slice(ini, a));
   if (!m) return;
   e.preventDefault();
   if (!m[5].trim()) { ta.setRangeText(m[1], ini, a, 'end'); ntDigitou(); return; }   // item vazio: termina a lista
   let marca = m[2];
-  if (/\[[ xX]\]/.test(marca)) marca = marca.trim().replace(/\[[xX]\]/, '[ ]') + ' ';
+  if (/[☐☑]|\[[ xX]\]/.test(marca)) marca = '☐ ';   // nova tarefa com caixa
   else if (m[3]) marca = (Number(m[3]) + 1) + m[4] + ' ';
   ta.setRangeText('\n' + m[1] + marca, a, a, 'end');
   ntDigitou(); ntAjustarAltura();
