@@ -141,7 +141,7 @@
   .ag-legenda span { display: inline-flex; align-items: center; gap: 7px; }
   .ag-legenda i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #B57614; }
   .ag-legenda i.avisado { background: #4D6080; }
-  .ag-legenda i.confirmado { background: #2A9D6F; }
+  .ag-legenda i.confirmado { background: #7C4DBE; }
   .ag-legenda i.compareceu { background: #1F6B50; }
   .ag-legenda i.faltou { background: #C84B4B; }
   .ag-legenda i.pendente { background: #C3C8D2; }
@@ -177,7 +177,7 @@
 .ag-cartao button.ag-ac svg { width: 18px; height: 18px; }
 .ag-status { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 16px; padding: 16px 22px 20px; border-top: 1px solid #ECEDF1; }
 .ag-status .pt { width: 10px; height: 10px; border-radius: 50%; background: #B57614; flex: none; }
-.ag-status .pt.avisado { background: #4D6080; } .ag-status .pt.confirmado { background: #2A9D6F; } .ag-status .pt.compareceu { background: #1F6B50; } .ag-status .pt.faltou, .ag-status .pt.cancelado { background: #C84B4B; } .ag-status .pt.desmarcou { background: #8A93A3; }
+.ag-status .pt.avisado { background: #4D6080; } .ag-status .pt.confirmado { background: #7C4DBE; } .ag-status .pt.compareceu { background: #1F6B50; } .ag-status .pt.faltou, .ag-status .pt.cancelado { background: #C84B4B; } .ag-status .pt.desmarcou { background: #8A93A3; }
 .ag-status select { height: 40px; min-width: 180px; border: 1px solid #E4E6EC; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 14px; background: #fff; color: #1F2937; }
 
 /* Editar consulta */
