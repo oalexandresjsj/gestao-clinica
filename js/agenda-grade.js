@@ -103,6 +103,50 @@ function fecharMenuStatus() {
 const m = document.getElementById('stMenu');
 if (m) m.remove();
 }
+/* Janela do paciente no PC (visual novo): avatar, Prontuário, observação, data, ações e status */
+const ICONE_PERFIL_AG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.2c1.4-2 3.5-3 5.8-3s4.4 1 5.8 3"/></svg>';
+const ICONE_LAPIS_AG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+const ICONE_LIXO_AG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+const AG_DIAS_CURTOS_JANELA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const AG_MESES_JANELA = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+function agDataLongaJanela(iso) {
+const [a, m, d] = iso.split('-').map(Number);
+return AG_DIAS_CURTOS_JANELA[new Date(a, m - 1, d).getDay()] + ', ' + String(d).padStart(2, '0') + ' de ' + AG_MESES_JANELA[m - 1];
+}
+function agJanelaPc() { return window.matchMedia('(min-width: 701px)').matches; }
+function htmlCartaoAgendaPc(r, idEsc, atual, tel) {
+const iso = converterParaISO(r['Data do atendimento']) || '';
+const ini = minutosDe(r['Horário']);
+const dur = duracaoMin(r['Duração']) || 30;
+const hIni = ini >= 0 ? rotuloMinutos(ini) : '';
+const hFim = ini >= 0 ? rotuloMinutos(ini + dur) : '';
+const nome = String(r['Paciente'] || '').trim();
+const partes = nome.split(/\s+/).filter(Boolean);
+const iniciais = ((partes[0] || '').charAt(0) + (partes.length > 1 ? partes[partes.length - 1].charAt(0) : '')).toUpperCase();
+const obs = String(r['Observações'] || '').trim();
+const semZap = ['Cancelado', 'Desmarcou', 'Compareceu', 'Faltou'].some(x => igual(atual, x));
+const opcoes = STATUS_RAPIDOS_AGENDA.concat(['Pendente']);
+if (opcoes.indexOf(atual) < 0) opcoes.unshift(atual);
+const abrePront = 'abrirPerfilPacienteDaAgenda(\'' + idEsc + '\')';
+return '<div class="ag-cartao">' +
+'<div class="ag-topo"><span class="ag-avatar">' + escaparHTML(iniciais || '?') + '</span><div class="ag-idnome">' +
+'<div class="ag-nome" title="Abrir cadastro do paciente" onclick="' + abrePront + '">' + escaparHTML(nome) + '</div>' +
+(tel ? '<button type="button" class="ag-tel" title="Copiar o contato" onclick="copiarContatoAgenda(\'' + idEsc + '\')">' + escaparHTML(tel) + '</button>' : '<div class="ag-tel sem">Sem telefone</div>') +
+'</div></div>' +
+'<button type="button" class="ag-pront" onclick="' + abrePront + '">' + ICONE_PERFIL_AG + '<span>Prontuário</span></button>' +
+(typeof gcHtmlSituacaoAgenda === 'function' ? gcHtmlSituacaoAgenda(r, idEsc) : '') +
+'<div class="ag-obs">' + (obs ? escaparHTML(obs) : '<span>Nada anotado</span>') + '</div>' +
+'<div class="ag-data"><div class="ag-data-txt"><b>' + (iso ? escaparHTML(agDataLongaJanela(iso)) : '') + (hIni ? ' | ' + hIni + ' – ' + hFim : '') + '</b>' +
+'<small>' + escaparHTML(r['Procedimento'] ? formatarProcedimento(r['Procedimento']) : 'Sem procedimento') + '</small></div>' +
+'<div class="ag-data-acoes">' +
+(semZap ? '' : '<button type="button" class="ag-ac" title="Copiar mensagem de confirmação" aria-label="Copiar mensagem de confirmação" onclick="fecharMenuStatus();copiarMensagem(\'age:' + idEsc + '\', \'Agenda\', \'' + idEsc + '\')">' + ICONE_ZAP + '</button>') +
+'<button type="button" class="ag-ac" title="Editar agendamento" aria-label="Editar agendamento" onclick="fecharMenuStatus();abrirModal(\'' + idEsc + '\')">' + ICONE_LAPIS_AG + '</button>' +
+'<button type="button" class="ag-ac perigo" title="Excluir agendamento" aria-label="Excluir agendamento" onclick="fecharMenuStatus();excluirAgendamentoAgenda(\'' + idEsc + '\')">' + ICONE_LIXO_AG + '</button>' +
+'</div></div>' +
+'<div class="ag-status"><span class="pt ' + escaparAtributo(atual.toLowerCase()) + '"></span><select aria-label="Status do agendamento" onchange="definirStatusAgenda(\'' + idEsc + '\', this.value)">' +
+opcoes.map(st => '<option value="' + escaparAtributo(st) + '"' + (igual(atual, st) ? ' selected' : '') + '>' + escaparHTML(st) + '</option>').join('') +
+'</select></div></div>';
+}
 function abrirMenuStatusAgenda(ev, id) {
 if (ev && ev.stopPropagation) ev.stopPropagation();
 fecharMenuStatus();
@@ -117,7 +161,7 @@ menu.id = 'stMenu';
 const tel = telefoneDaAgenda(r);
 chipMenuStatus = ev && ev.currentTarget ? ev.currentTarget : null;
 menu.dataset.id = String(id);
-menu.innerHTML = '<div class="st-nome" title="Abrir cadastro do paciente" onclick="abrirPerfilPacienteDaAgenda(\'' + idEsc + '\')">' + escaparHTML(String(r['Paciente'] || '')) + (r['Horário'] ? ' • ' + escaparHTML(horaAmigavel(r['Horário'])) : '') + '</div>' +
+menu.innerHTML = agJanelaPc() ? htmlCartaoAgendaPc(r, idEsc, atual, tel) : '<div class="st-nome" title="Abrir cadastro do paciente" onclick="abrirPerfilPacienteDaAgenda(\'' + idEsc + '\')">' + escaparHTML(String(r['Paciente'] || '')) + (r['Horário'] ? ' • ' + escaparHTML(horaAmigavel(r['Horário'])) : '') + '</div>' +
 (tel ? '<button type="button" class="st-tel" title="Copiar o contato" onclick="copiarContatoAgenda(\'' + idEsc + '\')"><span>' + escaparHTML(tel) + '</span><span class="cp">⧉</span></button>'
 : '<div class="st-tel sem">Sem telefone cadastrado</div>') +
 (typeof gcHtmlSituacaoAgenda === 'function' ? gcHtmlSituacaoAgenda(r, idEsc) : '') +
@@ -247,7 +291,7 @@ if (!agendaSemanaIni) agendaSemanaIni = inicioSemanaDomingoISO(dataHojeISO());
 const hoje = dataHojeISO();
 if (!Object.keys(dados).length) { el.innerHTML = '<div class="loading">Carregando a agenda...</div>'; return; }
 const ativos = (dados['Agenda'] || []).filter(r => !ehDesmarcado(r));
-const legenda = '';
+const legenda = '<div class="ag-legenda">' + [['avisado', 'Avisado'], ['confirmado', 'Confirmado'], ['compareceu', 'Compareceu'], ['faltou', 'Faltou'], ['pendente', 'Pendente']].map(x => '<span><i class="' + x[0] + '"></i>' + x[1] + '</span>').join('') + '</div>';
 if (agendaDiaSel) {
 const iso = agendaDiaSel;
 const dow = diaDaSemana(iso);

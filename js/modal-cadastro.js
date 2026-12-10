@@ -39,7 +39,85 @@ if (abaAtual === 'Indicações') {
 recalcularComissaoIndicacao();
 }
 if (abaAtual === 'Orçamentos' && !registroEditando) prepararTipoNovoOrcamento(registro['Paciente']);
-document.getElementById('modalOverlay').classList.add('show');
+const modalOv = document.getElementById('modalOverlay');
+const editandoAg = abaAtual === 'Agenda' && !!registroEditando;
+modalOv.classList.toggle('ag-editar', editandoAg);
+if (!editandoAg) {
+document.querySelectorAll('#recordForm .ag-ed-sub').forEach(e => e.remove());
+document.getElementById('saveButton').textContent = 'Salvar registro';
+const btnCancelar = document.querySelector('#recordForm .modal-footer .btn-secondary');
+if (btnCancelar) btnCancelar.textContent = 'Cancelar';
+} else agEditarPreparar(registro);
+modalOv.classList.add('show');
+}
+/* Editar consulta (PC): mesmos campos, com a grade de horários do dia (Livre, Com 1 pessoa, Cheio, Indisponível) */
+function agEditarPreparar(registro) {
+const form = document.getElementById('recordForm');
+const campos = document.getElementById('formFields');
+if (!form || !campos) return;
+document.getElementById('modalTitle').textContent = 'Editar consulta';
+document.getElementById('saveButton').textContent = 'Salvar';
+const cancelar = form.querySelector('.modal-footer .btn-secondary');
+if (cancelar) cancelar.textContent = 'Voltar';
+const pegar = (nome) => Array.from(campos.querySelectorAll('.field')).find(f => { const c = f.querySelector('[name]'); return c && c.getAttribute('name') === nome; });
+const ordem = ['Paciente', 'Data do atendimento', 'Horário', 'Duração', 'Procedimento', 'Observações'];
+ordem.slice().reverse().forEach(n => { const f = pegar(n); if (f) campos.insertBefore(f, campos.firstChild); });
+const pac = pegar('Paciente'), obs = pegar('Observações');
+if (pac) pac.classList.add('full');
+if (obs) obs.classList.add('full');
+let sub = form.querySelector('.ag-ed-sub');
+if (!sub) { sub = document.createElement('div'); sub.className = 'ag-ed-sub'; form.insertBefore(sub, campos); }
+const iso = converterParaISO(registro['Data do atendimento']) || '';
+sub.textContent = [registro['Paciente'] || '', iso ? agDataLongaJanela(iso) + (registro['Horário'] ? ' às ' + horaAmigavel(registro['Horário']) : '') : ''].filter(Boolean).join(' · ');
+let box = document.getElementById('agEdGrade');
+if (box) box.remove();
+box = document.createElement('div');
+box.id = 'agEdGrade';
+box.className = 'field full ag-ed-box';
+if (obs) obs.after(box); else campos.appendChild(box);
+form.onchange = agEditarAtualizar;
+form.oninput = agEditarAtualizar;
+form.onfocusout = agEditarAtualizar;
+agEditarAtualizar();
+}
+function agEditarEscolherHorario(rot) {
+const form = document.getElementById('recordForm');
+const h = form && form.elements.namedItem('Horário');
+if (h) h.value = rot;
+agEditarAtualizar();
+}
+function agEditarAtualizar() {
+const form = document.getElementById('recordForm');
+const box = document.getElementById('agEdGrade');
+if (!form || !box) return;
+const campoData = form.elements.namedItem('Data do atendimento');
+const iso = campoData ? campoData.value : '';
+const campoHora = form.elements.namedItem('Horário');
+const hor = campoHora ? normalizarHora(campoHora.value) || '' : '';
+if (!iso) { box.innerHTML = '<div class="ag-ed-vazio">Escolha a data para ver os horários do dia.</div>'; return; }
+const [a, m, d] = iso.split('-').map(Number);
+const dow = new Date(a, m - 1, d).getDay();
+const escala = slotsDoDiaSemana(dow);
+let horas = Array.from(escala).sort((x, y) => x - y);
+let aviso = '';
+if (!horas.length) { for (let x = 420; x < 1140; x += 30) horas.push(x); aviso = 'Este dia não tem expediente pela escala; mostrando horários padrão.'; }
+const selMin = hor ? minutosDe(hor) : -1;
+if (selMin >= 0 && horas.indexOf(selMin) < 0) horas = horas.concat(selMin).sort((x, y) => x - y);
+const { occ, longo } = ocupacaoAgendaDia(iso, registroEditando || '');
+box.innerHTML = '<div class="ag-ed-titulo">Horários do dia</div>' + (aviso ? '<div class="ag-ed-vazio">' + aviso + '</div>' : '') +
+'<div class="ag-ed-grade">' + horas.map(x => {
+const rot = rotuloMinutos(x);
+const n = occ[x] || 0;
+let cls, rotulo, bloq = false;
+if (!escala.has(x) && x !== selMin) { cls = 'indisp'; rotulo = 'Indisponível'; bloq = true; }
+else if (longo[x] || n >= 2) { cls = 'cheio'; rotulo = 'Cheio'; bloq = true; }
+else if (n === 1) { cls = 'um'; rotulo = 'Com 1 pessoa'; }
+else { cls = 'livre'; rotulo = 'Livre'; }
+const marcado = x === selMin;
+if (marcado) bloq = false;
+return '<button type="button" class="ag-ed-slot ' + cls + (marcado ? ' sel' : '') + '" title="' + rotulo + '"' + (bloq ? ' disabled' : '') + ' onclick="agEditarEscolherHorario(\'' + rot + '\')">' + rot + '</button>';
+}).join('') + '</div>' +
+'<div class="ag-ed-legenda"><span class="livre">Livre</span><span class="um">Com 1 pessoa</span><span class="cheio">Cheio</span><span class="indisp">Indisponível</span></div>';
 }
 /* novo orçamento: escolher se é lead novo ou paciente que já existe (novo tratamento) */
 function prepararTipoNovoOrcamento(nome) {
@@ -333,7 +411,7 @@ const jaFechado = !!editando && abaSalva === 'Orçamentos' && ((dados['Orçament
 const concluir = (resposta) => {
 const pendAg = (!editando && abaSalva === 'Pacientes' && agPendente && String(dadosFormulario['Paciente'] || '').trim().toUpperCase() === agPendente.paciente) ? agPendente : null;
 botao.disabled = false;
-botao.textContent = 'Salvar registro';
+botao.textContent = abaAtual === 'Agenda' ? 'Salvar' : 'Salvar registro';
 fecharModal();
 if (pendAg) {
 carregarDados(() => { mostrarToast('Paciente cadastrado. Agendando...'); gravarAgendamentoNovo(pendAg.dados, null); });
@@ -358,7 +436,7 @@ terminar();
 };
 const falhar = (erro) => {
 botao.disabled = false;
-botao.textContent = 'Salvar registro';
+botao.textContent = abaAtual === 'Agenda' ? 'Salvar' : 'Salvar registro';
 console.error(erro);
 mostrarToast('Não foi possível salvar. Verifique a conexão e tente novamente.');
 };
