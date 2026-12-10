@@ -27,6 +27,8 @@
   function onMudanca(ev){
     /* gravação de nota feita neste aparelho (salvamento automático): não precisa recarregar tudo */
     try { if (typeof window.gcNotasEco === 'function' && window.gcNotasEco(ev)) return; } catch(e){}
+    /* fala de conversa: notas.js atualiza só aquela conversa */
+    try { if (typeof window.gcNotasFala === 'function' && window.gcNotasFala(ev)) return; } catch(e){}
     tEvento = Date.now(); agendar(1200);
   }
   window.gcSessao.then(function(){

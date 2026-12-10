@@ -828,9 +828,85 @@ async function ntCarregarConversa(id) {
     const r = await window.gcSb.from('notas_respostas').select('*').eq('nota_id', id).order('criado_em', { ascending: true });
     if (r.error) throw r.error;
     ntGuardarFalas(id, r.data || []);
-    NT.respErro = false;
-  } catch (e) { console.error('Erro ao carregar a conversa', e); NT.respErro = true; }
+    if (NT.ed && String(NT.ed.id) === String(id)) NT.respErro = false;
+  } catch (e) {
+    console.error('Erro ao carregar a conversa', e);
+    if (NT.ed && String(NT.ed.id) === String(id)) NT.respErro = true;
+  }
   if (NT.ed && String(NT.ed.id) === String(id)) ntRenderConversa();
+}
+// ---------- conversa instantânea: aviso rápido entre os aparelhos e "está digitando…" ----------
+// O aviso (broadcast do Supabase) leva só os códigos da nota e do usuário, nunca o texto.
+// Quem recebe busca a conversa no banco, com as permissões de sempre.
+let ntCanal = null, ntCanalOk = false, ntDigEnviado = 0, ntDigTimer = null;
+const ntDig = {};   // nota -> { usuário: até quando mostrar }
+if (window.gcSessao) window.gcSessao.then(() => {
+  const sb = window.gcSb;
+  if (!sb || !sb.channel) return;
+  try {
+    ntCanal = sb.channel('gc-conversa')
+      .on('broadcast', { event: 'fala' }, m => ntReceberFala(m.payload || {}))
+      .on('broadcast', { event: 'digitando' }, m => ntReceberDigitando(m.payload || {}));
+    ntCanal.subscribe(st => { ntCanalOk = (st === 'SUBSCRIBED'); });
+  } catch (e) { console.error('Conversa ao vivo indisponível', e); }
+});
+function ntAvisar(evento, notaId, extra) {
+  if (!ntCanal || !ntCanalOk) return;
+  try { ntCanal.send({ type: 'broadcast', event: evento, payload: Object.assign({ nota_id: String(notaId), autor_id: ntEu() }, extra || {}) }); }
+  catch (e) { /* o aviso é só um atalho: a sincronização normal continua */ }
+}
+// busca de novo só esta conversa e acompanha na lista e na bolinha do menu
+async function ntAtualizarConversa(id) {
+  const l = ntEl('ntCvLista');
+  const noFim = !!l && l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  await ntCarregarConversa(id);
+  if (noFim && NT.ed && String(NT.ed.id) === String(id)) l.scrollTop = l.scrollHeight;
+  ntRenderItens();
+  ntAtualizarBolinhaMenu();
+}
+function ntReceberFala(p) {
+  if (!p.nota_id || !ntPorId(p.nota_id)) return;
+  if (ntDig[p.nota_id]) delete ntDig[p.nota_id][p.autor_id];
+  ntMostrarDigitando();
+  ntAtualizarConversa(p.nota_id);
+}
+// aviso do banco sobre uma fala (chamado por sincronizacao.js): evita recarregar o sistema inteiro
+window.gcNotasFala = function (ev) {
+  if (!ev || ev.table !== 'notas_respostas') return false;
+  const fala = ev.eventType === 'DELETE'
+    ? (dados['_falas'] || []).find(f => ev.old && String(f.id) === String(ev.old.id))
+    : ev.new;
+  if (!fala) return ev.eventType === 'DELETE';   // já saiu da tela
+  if (!ntPorId(fala.nota_id)) return false;
+  ntAtualizarConversa(fala.nota_id);
+  return true;
+};
+function ntCvDigitando() {
+  const ed = NT.ed, ta = ntEl('ntCvTexto');
+  if (!ed || !ta) return;
+  if (!ta.value.trim()) {
+    if (ntDigEnviado) { ntDigEnviado = 0; ntAvisar('digitando', ed.id, { parou: true }); }
+    return;
+  }
+  if (Date.now() - ntDigEnviado < 2000) return;
+  ntDigEnviado = Date.now();
+  ntAvisar('digitando', ed.id);
+}
+function ntReceberDigitando(p) {
+  if (!p.nota_id || !p.autor_id || String(p.autor_id) === ntEu() || !ntPorId(p.nota_id)) return;
+  const quem = ntDig[p.nota_id] || (ntDig[p.nota_id] = {});
+  if (p.parou) delete quem[p.autor_id];
+  else quem[p.autor_id] = Date.now() + 4000;
+  ntMostrarDigitando();
+}
+function ntMostrarDigitando() {
+  const el = ntEl('ntCvDig');
+  clearTimeout(ntDigTimer);
+  if (!el || !NT.ed) return;
+  const quem = ntDig[NT.ed.id] || {}, agora = Date.now();
+  const ids = Object.keys(quem).filter(a => quem[a] > agora);
+  el.textContent = !ids.length ? '' : ids.map(ntNomeColega).join(' e ') + (ids.length > 1 ? ' estão digitando…' : ' está digitando…');
+  if (ids.length) ntDigTimer = setTimeout(ntMostrarDigitando, 1000);
 }
 function ntRenderConversa() {
   const box = ntEl('ntConversa'), ed = NT.ed;
@@ -839,9 +915,10 @@ function ntRenderConversa() {
   if (ed.novo || !ntConversaVale(reg)) { box.innerHTML = ''; return; }
   if (!ntEl('ntCvLista')) {
     box.innerHTML = '<div class="nt2-cv"><div class="nt2-cv-tit">Conversa</div><div id="ntCvLista" class="nt2-cv-lista"></div>' +
+      '<div id="ntCvDig" class="nt2-cv-dig" aria-live="polite"></div>' +
       '<div id="ntCvCita" class="nt2-cv-cita"></div>' +
       (document.body.classList.contains('gc-ro') ? '' :
-      '<div class="nt2-cv-form"><textarea id="ntCvTexto" rows="1" placeholder="Escreva uma resposta…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ntEnviarFala();}"></textarea>' +
+      '<div class="nt2-cv-form"><textarea id="ntCvTexto" rows="1" placeholder="Escreva uma resposta…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\';ntCvDigitando()" onkeydown="if(event.key===\'Enter\'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ntEnviarFala();}"></textarea>' +
       '<button type="button" id="ntCvMic" class="nt2-cv-mic" onclick="ntCvMic()" title="Falar (vira texto)" aria-label="Falar">🎤</button>' +
       '<button type="button" class="nt2-cv-env" onclick="ntEnviarFala()">Enviar</button></div>') +
       '</div>';
@@ -849,13 +926,16 @@ function ntRenderConversa() {
   const falas = ntFalas(ed.id), eu = ntEu();
   const nomeDe = f => String(f.autor_id) === eu ? 'Você' : ntNomeColega(f.autor_id);
   const lista = ntEl('ntCvLista');
+  // se chegar mensagem enquanto edito uma fala minha, o que já digitei na edição não se perde
+  const emEd = ntEl('ntCvEdTexto');
+  const rascEd = emEd && emEd.dataset.fala === NT.cvEd ? { v: emEd.value, foco: document.activeElement === emEd } : null;
   lista.innerHTML = NT.respErro ? '<p class="nt2-cv-vazio">Não foi possível carregar a conversa.</p>'
     : !falas.length ? '<p class="nt2-cv-vazio">Nenhuma resposta ainda.</p>'
     : falas.map(f => {
       const meu = String(f.autor_id) === eu, id = escaparAtributo(f.id);
       const cit = f.resposta_a ? falas.find(x => String(x.id) === String(f.resposta_a)) : null;
       const corpo = NT.cvEd === String(f.id)
-        ? '<textarea id="ntCvEdTexto" class="nt2-cv-edit" rows="2">' + escaparHTML(f.texto) + '</textarea><div class="nt2-fala-rod"><button type="button" onclick="ntSalvarFala(\'' + id + '\')">Salvar</button><button type="button" onclick="ntEditarFala(null)">Cancelar</button></div>'
+        ? '<textarea id="ntCvEdTexto" data-fala="' + id + '" class="nt2-cv-edit" rows="2">' + escaparHTML(f.texto) + '</textarea><div class="nt2-fala-rod"><button type="button" onclick="ntSalvarFala(\'' + id + '\')">Salvar</button><button type="button" onclick="ntEditarFala(null)">Cancelar</button></div>'
         : '<div class="nt2-fala-txt">' + escaparHTML(f.texto) + '</div>' +
           '<div class="nt2-fala-rod"><span>' + escaparHTML(ntQuando(f.criado_em)) + (f.editado_em ? ' · editada ' + escaparHTML(ntQuando(f.editado_em)) : '') + '</span>' +
           (document.body.classList.contains('gc-ro') ? '' : '<button type="button" onclick="ntResponderFala(\'' + id + '\')">Responder</button>') +
@@ -865,6 +945,9 @@ function ntRenderConversa() {
         (f.resposta_a ? '<div class="nt2-fala-cit">' + (cit ? '<b>' + escaparHTML(nomeDe(cit)) + '</b> ' + escaparHTML(cit.texto.length > 90 ? cit.texto.slice(0, 90) + '…' : cit.texto) : 'Fala apagada') + '</div>' : '') +
         corpo + '</div>';
     }).join('');
+  const novoEd = ntEl('ntCvEdTexto');
+  if (rascEd && novoEd) { novoEd.value = rascEd.v; if (rascEd.foco) novoEd.focus(); }
+  ntMostrarDigitando();
   const cita = ntEl('ntCvCita');
   if (cita) {
     const alvo = NT.cvResp ? falas.find(x => String(x.id) === String(NT.cvResp)) : null;
@@ -896,8 +979,10 @@ async function ntEnviarFala() {
   try {
     const r = await window.gcSb.from('notas_respostas').insert({ id: crypto.randomUUID(), nota_id: id, texto: texto, resposta_a: NT.cvResp || null }).select('*').maybeSingle();
     if (r.error) throw r.error;
-    if (r.data) ntGuardarFalas(id, ntFalas(id).concat([r.data]));
+    if (r.data) ntGuardarFalas(id, ntFalas(id).filter(f => String(f.id) !== String(r.data.id)).concat([r.data]));
     NT.cvResp = null;
+    ntDigEnviado = 0;
+    ntAvisar('fala', id);
     ntRenderItens();   // minha resposta tira a bolinha desta nota
     if (NT.ed && String(NT.ed.id) === String(id)) {
       ta.value = ''; ta.style.height = 'auto';
@@ -921,6 +1006,7 @@ async function ntSalvarFala(fid) {
     if (r.error) throw r.error;
     if (r.data) ntAtualizarFalaLocal(r.data);
     NT.cvEd = null;
+    ntAvisar('fala', ed.id);
     ntRenderConversa();
   } catch (e) {
     console.error('Erro ao editar a fala', e);
@@ -934,6 +1020,7 @@ async function ntApagarFala(fid) {
     const r = await window.gcSb.from('notas_respostas').delete().eq('id', fid);
     if (r.error) throw r.error;
     ntGuardarFalas(ed.id, ntFalas(ed.id).filter(x => String(x.id) !== String(fid)));
+    ntAvisar('fala', ed.id);
     ntRenderConversa();
     ntRenderItens();
   } catch (e) {
@@ -958,6 +1045,7 @@ function ntCvMic() {
   rec.onresult = e => {
     falado = Array.from(e.results).map(r => r[0].transcript).join(' ').replace(/\s+/g, ' ').trim();
     ta.value = (base ? base + ' ' : '') + falado;
+    ntCvDigitando();
     parar(2500);   // 2,5 s de silêncio encerra
   };
   rec.onerror = e => {
