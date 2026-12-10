@@ -175,12 +175,12 @@ const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
 const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
 const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
 const NT_SITUACOES = { pendente: 'Pendente', andamento: 'Em andamento', concluida: 'Concluída' };
-// Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica amarela.
-const NT_CORES = [['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
+// Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica branca.
+const NT_CORES = [['#FFFFFF', 'Branco'], ['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
 const NT_COR_PADRAO = NT_CORES[0][0];
 function ntCorValida(c) {
   c = String(c || '').trim().toUpperCase();
-  return /^#[0-9A-F]{6}$/.test(c) && c !== '#FFFFFF' ? c : '';   // só aceita #RRGGBB (vai direto para o style)
+  return /^#[0-9A-F]{6}$/.test(c) ? c : '';   // só aceita #RRGGBB (vai direto para o style)
 }
 function ntCorDe(r) { return ntCorValida(r && r['Cor']) || NT_COR_PADRAO; }
 function ntCorDoEditor(ed) {
@@ -264,6 +264,7 @@ function ntNotasUsuario(uid) {
 }
 // Notas de cada botão do topo
 function ntNotasDaArea(area) {
+  if (area === 'lembretes') return ntNotasDaArea('minhas').filter(r => converterParaISO(r['Data']));
   if (area === 'usuarios') return ntNotasUsuario(NT.pessoa);
   if (area === 'lixeira') return (dados['Notas'] || []).filter(r => ntNaLixeira(r) && (ntMinha(r) || ntNaCompartilhadas(r)));
   return (dados['Notas'] || []).filter(r => ntMinha(r) && ntAberta(r));
@@ -442,11 +443,28 @@ window.addEventListener('resize', () => { if (NT.ed) ntDesenharCaixas(); });
 window.gcNotasOcupado = function () {
   const ed = NT.ed;
   if (!ed) return false;
+  if (ntDit) return true;
   if (ed.salvando) return true;
   return ed.sujo && !ed.conflito && Date.now() - (ed.tDigitou || 0) < 15000;
 };
 
-// ---------- tela: esqueleto, barra lateral e lista ----------
+// ---------- tela no estilo Google Keep: menu lateral, caixa "Criar uma nota…" e cartões ----------
+const ntSvg = d => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+const NT_IC = {
+  notas: ntSvg('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/>'),
+  sino: ntSvg('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'),
+  lixeira: ntSvg('<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>'),
+  pessoas: ntSvg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.1.8 3.5 2.8 3.5 5.5"/>'),
+  tarefa: ntSvg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>'),
+  mic: ntSvg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  letra: ntSvg('<path d="M6 17l6-13 6 13M8.5 12h7M4 21h16"/>'),
+  paleta: ntSvg('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2.2-.6-1.3.2-2.3 1.5-2.3h2.5c2 0 3.5-1.5 3.5-3.8C21 7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>'),
+  compartilhar: ntSvg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6"/>'),
+  mais: ntSvg('<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>'),
+  desfazer: ntSvg('<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  refazer: ntSvg('<path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>')
+};
+const NT_AREAS = { minhas: 'Notas', lembretes: 'Lembretes', lixeira: 'Lixeira', usuarios: 'Usuários' };
 function renderizarNotas() {
   const raiz = ntEl('notasLista');
   if (!raiz) return;
@@ -455,14 +473,15 @@ function renderizarNotas() {
       '<div class="nt2" id="nt2">' +
         '<aside class="nt2-lado" id="ntLado"></aside>' +
         '<section class="nt2-lista">' +
-          '<div class="nt2-rapida">' +
-            '<input type="text" id="ntRapida" maxlength="500" placeholder="Nota rápida… ou @Ana texto (Enter)" autocomplete="off" onkeydown="ntRapidaTecla(event)">' +
-            '<button type="button" class="nt2-bola claro" title="Nota por voz" onclick="alternarMic()">' + ICONE_NOTA.mic + '</button>' +
+          '<div class="nt2-criar" id="ntCriar">' +
+            '<button type="button" class="nt2-criar-txt" onclick="ntNova()">Criar uma nota…</button>' +
+            '<button type="button" class="nt2-ic" title="Nova lista de tarefas" aria-label="Nova lista de tarefas" onclick="ntNovaLista()">' + NT_IC.tarefa + '</button>' +
+            '<button type="button" class="nt2-ic" title="Ditar uma nota" aria-label="Ditar uma nota" onclick="ntDitar()">' + NT_IC.mic + '</button>' +
           '</div>' +
+          '<section class="nt2-editor" id="ntEditor" onclick="if(event.target===this)ntFechar()"></section>' +
           '<div class="nt2-lista-cab" id="ntListaCab"></div>' +
           '<div class="nt2-itens" id="ntItens"></div>' +
         '</section>' +
-        '<section class="nt2-editor" id="ntEditor" onclick="if(event.target===this)ntFechar()"></section>' +
       '</div>';
     if (NT.ed) ntMontarEditor(NT.ed); else ntEditorVazio();
   }
@@ -474,14 +493,15 @@ function renderizarNotas() {
 function ntRenderLado() {
   const el = ntEl('ntLado');
   if (!el) return;
-  const botao = (area, rot, total) => '<button type="button" class="' + (NT.area === area ? 'ativo' : '') + '" onclick="ntVer(\'' + area + '\')"><span>' + rot + '</span><b>' + total + '</b></button>';
-  el.innerHTML =
-    '<button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button>' +
-    '<nav class="nt2-filtros">' +
-      botao('minhas', 'Minhas notas', ntNotasDaArea('minhas').length) +
-      botao('lixeira', 'Lixeira', ntNotasDaArea('lixeira').length) +
-      (ntColegas().length ? botao('usuarios', 'Usuários', ntNotasUsuario('').length) : '') +
+  const botao = (area, icone, total) => '<button type="button" class="' + (NT.area === area ? 'ativo' : '') + '" onclick="ntVer(\'' + area + '\')" title="' + NT_AREAS[area] + '">' + icone + '<span>' + NT_AREAS[area] + '</span><b>' + total + '</b></button>';
+  el.innerHTML = '<nav class="nt2-filtros">' +
+      botao('minhas', NT_IC.notas, ntNotasDaArea('minhas').length) +
+      botao('lembretes', NT_IC.sino, ntNotasDaArea('lembretes').length) +
+      botao('lixeira', NT_IC.lixeira, ntNotasDaArea('lixeira').length) +
+      (ntColegas().length ? botao('usuarios', NT_IC.pessoas, ntNotasUsuario('').length) : '') +
     '</nav>';
+  const criar = ntEl('ntCriar');
+  if (criar) criar.hidden = NT.area === 'lixeira' || NT.area === 'usuarios';
 }
 function ntVer(area) {
   NT.area = area; NT.pessoa = '';
@@ -502,8 +522,7 @@ function ntRenderItens() {
   const lista = ntListaFiltrada();
   const usuarios = NT.area === 'usuarios';
   const pessoa = usuarios ? (ntColegas().find(c => String(c.id) === String(NT.pessoa)) || null) : null;
-  const rot = usuarios ? 'Usuários' : NT.area === 'lixeira' ? 'Lixeira' : 'Minhas notas';
-  if (cab) cab.innerHTML = '<b>' + rot + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>' +
+  if (cab) cab.innerHTML = (NT.area === 'minhas' ? '' : '<b>' + NT_AREAS[NT.area] + '</b>') +
     (usuarios ? '<select class="nt2-dono" onchange="ntVerUsuario(this.value)" title="Escolher o usuário"><option value="">Todos</option>' + ntColegas().map(c => '<option value="' + escaparAtributo(c.id) + '"' + (String(NT.pessoa) === String(c.id) ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + ' (' + ntNotasUsuario(c.id).length + ')</option>').join('') + '</select>' : '') +
     (pessoa ? '<button type="button" class="nt2-nova-pessoa" onclick="ntNova(\'' + escaparAtributo(pessoa.id) + '\')">+ Nota para ' + escaparHTML(pessoa.nome || 'Colega') + '</button>' : '');
   const lix = NT.area === 'lixeira';
@@ -536,14 +555,15 @@ function ntRenderItens() {
       ?'<div class="nt2-item-acoes"><button type="button" onclick="event.stopPropagation(); ntRestaurar(\'' + id + '\')">Restaurar</button><button type="button" class="perigo" onclick="event.stopPropagation(); ntExcluirDeVez(\'' + id + '\')">Excluir de vez</button></div>'
       : '';
     const check = lix ? '' : '<button type="button" class="nt2-feito' + (feita ? ' ok' : '') + '" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '" onclick="event.stopPropagation(); ntAlternarFeita(\'' + id + '\')">' + (feita ? '✓' : '') + '</button>';
-    const corpo = ntCorpo(r).trim();
+    const titulo = String(r['Título'] || '').trim();
+    const corpo = String(r['Nota'] || '').trim();
     const pend = lix ? 0 : ntFaltaResponder(r);
-    return '<div class="nt2-item nt2-cor' + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="if(!event.target.closest(\'a\'))ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
+    return '<div class="nt2-item nt2-cor' + (ntCorDe(r) === NT_COR_PADRAO ? ' sem-cor' : '') + (sel ? ' sel' : '') + (feita ? ' feita' : '') + '" style="--cor:' + ntCorDe(r) + '" role="button" tabindex="0" onclick="if(!event.target.closest(\'a\'))ntAbrir(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')ntAbrir(\'' + id + '\')">' +
+      check +
+      (pend ? '<span class="nt2-pend" title="' + (pend === 1 ? '1 mensagem espera sua resposta' : pend + ' mensagens esperam sua resposta') + '" aria-label="' + pend + ' esperando resposta">' + (pend > 99 ? '99+' : pend) + '</span>' : '') +
       '<div class="nt2-item-txt">' +
-        '<div class="nt2-item-topo">' + check + '<span class="nt2-item-tit">' + escaparHTML(ntTitulo(r)) + '</span>' +
-          (pend ? '<span class="nt2-pend" title="' + (pend === 1 ? '1 mensagem espera sua resposta' : pend + ' mensagens esperam sua resposta') + '" aria-label="' + pend + ' esperando resposta">' + (pend > 99 ? '99+' : pend) + '</span>' : '') +
-          '<span class="nt2-item-hora">' + escaparHTML(ntQuando(r['Atualizado em'] || r['Criado em'])) + '</span></div>' +
-        (corpo ? '<div class="nt2-item-res nt2-ler">' + ntMarkdown(corpo) + '</div>' : '') +
+        (titulo ? '<div class="nt2-item-tit">' + escaparHTML(titulo) + '</div>' : '') +
+        (corpo ? '<div class="nt2-item-res nt2-ler">' + ntMarkdown(corpo) + '</div>' : (titulo ? '' : '<div class="nt2-item-res nt2-ler-vazio">Nota vazia</div>')) +
         (chips.length ? '<div class="nt2-item-chips">' + chips.join('') + '</div>' : '') +
         acoes +
       '</div></div>';
@@ -552,30 +572,24 @@ function ntRenderItens() {
 }
 
 
-// ---------- criação rápida (mantém o agendamento por texto) ----------
-function ntRapidaTecla(e) {
-  if (e.key !== 'Enter' || e.isComposing) return;
-  e.preventDefault();
-  const caixa = e.target;
-  let texto = caixa.value.trim();
-  if (!texto) return;
-  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+// ---------- criação por texto: "@Ana texto" e agendamento por texto (nota de uma linha, sem título) ----------
+function ntCriarPorTexto(texto) {
   // atalho: "@Ana texto" envia a nota para a Ana; "@Ana tarefa: texto" também atribui a tarefa a ela
   let colega = null, tarefa = false;
   const m = /^@(\S+)\s*([\s\S]*)$/.exec(texto);
   if (m) {
     colega = ntAcharColega(m[1]);
-    if (!colega) return;   // a caixa mantém o texto para corrigir o nome
+    if (!colega) return false;   // a nota continua aberta para corrigir o nome
     texto = m[2].trim();
     const mt = /^tarefa:\s*/i.exec(texto);
     if (mt) { tarefa = true; texto = texto.slice(mt[0].length).trim(); }
-    if (!texto) { mostrarToast('Escreva o texto da nota depois do nome.'); return; }
+    if (!texto) { mostrarToast('Escreva o texto da nota depois do nome.'); return false; }
   }
-  caixa.value = '';
   const lido = interpretarNota(texto);
   const campos = { 'Nota': texto, 'Data': lido.data || '', 'Horário': lido.hora || '', 'Cor': '' };
   if ((lido.data || lido.hora) && lido.texto) campos['Nota'] = lido.texto;
   criarNota(campos, colega ? (reg) => ntCompartirRapido(reg.ID, colega.id, tarefa) : null);
+  return true;
 }
 
 // ---------- editor ----------
@@ -613,8 +627,19 @@ function ntNova(paraUid) {
   }
   const ed = ntCriarEd(crypto.randomUUID(), true, null);
   if (paraUid) ed.paraPessoa = String(paraUid);
+  ed.inline = !!ntEl('ntCriar') && !paraUid;   // abre no lugar da caixa "Criar uma nota…", como no Keep
+  ed.segurar = !paraUid;   // só grava ao fechar: assim o "@Nome" e o agendamento por texto continuam valendo
   ntTrocarPara(ed);
-  const t = ntEl('ntTitulo'); if (t) t.focus();
+  const t = ntEl('ntTexto'); if (t) t.focus();
+}
+function ntNovaLista() {
+  ntNova();
+  const t = ntEl('ntTexto');
+  if (!t) return;
+  t.value = '☐ ';
+  t.focus();
+  t.setSelectionRange(2, 2);
+  ntDigitou(); ntAjustarAltura();
 }
 function ntAbrir(id) {
   if (String(id).startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return; }
@@ -634,7 +659,8 @@ function ntAbrir(id) {
 function ntEditorVazio() {
   const el = ntEl('ntEditor');
   if (!el) return;
-  ntEl('nt2').classList.remove('com-editor');   // fecha a janela central
+  ntEl('nt2').classList.remove('com-editor', 'inline');   // fecha a janela da nota
+  ntDitarParar();
   el.innerHTML = '';
 }
 function ntMostrarEditorCelular() { const n = ntEl('nt2'); if (n) n.classList.add('com-editor'); }
@@ -647,51 +673,57 @@ function ntMontarEditor(ed) {
   const feita = reg ? ntFeita(reg) : false;
   const hn = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
   const btn = (acao, rot, titulo) => '<button type="button" onmousedown="event.preventDefault()" onclick="ntFormatar(\'' + acao + '\')" title="' + titulo + '">' + rot + '</button>';
+  const ic = (icone, titulo, acao, extra) => '<button type="button" class="nt2-ic" title="' + titulo + '" aria-label="' + titulo + '" onmousedown="event.preventDefault()" onclick="' + acao + '"' + (extra || '') + '>' + icone + '</button>';
   el.innerHTML =
-    '<div class="nt2-ed nt2-cor' + (ro ? ' so-ver' : '') + '" id="ntJanela" role="dialog" aria-modal="true" aria-label="Nota" style="--cor:' + ntCorDoEditor(ed) + '">' +
-      '<div class="nt2-ed-topo">' +
-        '<span class="nt2-estado" id="ntEstado"></span>' +
-        '<div class="nt2-ed-acoes">' +
-          (lix
-            ? '<button type="button" onclick="ntRestaurar(\'' + escaparAtributo(ed.id) + '\')">Restaurar</button>'
-            : (ro ? '' :
-              (reg && ntMinha(reg) ? '<button type="button" onclick="ntAbrirCompartilhar()" title="Compartilhar esta nota ou atribuir como tarefa">Compartilhar</button>' : '') +
-              '<button type="button" id="ntBtnFeita" onclick="ntAlternarFeita(\'' + escaparAtributo(ed.id) + '\')" title="' + (feita ? 'Reabrir' : 'Marcar como concluída') + '">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '<span>' + (feita ? 'Reabrir' : 'Concluir') + '</span></button>' +
-              '<button type="button" onclick="ntMoverLixeira()" title="Mover para a lixeira">' + ICONE_NOTA.lixo + '</button>')) +
-          '<button type="button" class="nt2-fechar" onclick="ntFechar()" title="Fechar">×</button>' +
-        '</div>' +
-      '</div>' +
+    '<div class="nt2-ed nt2-cor' + (ro ? ' so-ver' : '') + '" id="ntJanela" role="dialog" aria-label="Nota" style="--cor:' + ntCorDoEditor(ed) + '">' +
       '<div id="ntConflito"></div>' +
       (lix ? '<div class="nt2-aviso">Esta nota está na lixeira. Restaure para editar.</div>' : '') +
       '<div id="ntResumo"></div>' +
       '<div id="ntCompart"></div>' +
       '<div id="ntAgenda"></div>' +
       '<input type="text" id="ntTitulo" class="nt2-titulo" maxlength="200" placeholder="Título" autocomplete="off"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou()" onblur="ntSalvar()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ntModo(\'editar\', true);}">' +
+      '<div class="nt2-tw" id="ntTw">' +
+        '<div class="nt2-mir nt2-texto" id="ntMir" aria-hidden="true"></div>' +
+        '<textarea id="ntTexto" class="nt2-texto" placeholder="Criar uma nota…"' + (ro ? ' readonly' : '') + ' oninput="ntAutoCaixa(this); ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
+        '<div class="nt2-ov" id="ntOv"></div>' +
+      '</div>' +
+      '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
       '<div class="nt2-meta">' +
-        '<button type="button" class="nt2-relogio" id="ntBtnRelogio" onclick="ntAbrirLembrete()"' + (ro ? ' disabled' : '') + ' title="Lembrete: escolher data e hora" aria-label="Lembrete: escolher data e hora">' + ICONE_NOTA.relogio + '</button>' +
         '<span class="nt2-quando" id="ntLembreteCampos" hidden>' +
           '<input type="date" id="ntData" title="A nota aparece no Hoje a partir desta data"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true); ntMostrarLembrete()">' +
           '<input type="time" id="ntHora"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true); ntMostrarLembrete()">' +
           (ro ? '' : '<button type="button" class="nt2-quando-x" onclick="ntTirarLembrete()" title="Tirar o lembrete" aria-label="Tirar o lembrete">×</button>') +
         '</span>' +
+        '<span class="nt2-estado" id="ntEstado"></span>' +
         '<span class="nt2-datas" id="ntDatas"></span>' +
       '</div>' +
-      (ro ? '' : '<div class="nt2-cores" id="ntCores" role="radiogroup" aria-label="Cor da nota">' + NT_CORES.map(([c, nome]) =>
+      (ro ? '' : '<div class="nt2-cores" id="ntCores" role="radiogroup" aria-label="Cor da nota" hidden>' + NT_CORES.map(([c, nome]) =>
         '<button type="button" role="radio" style="--cor:' + c + '" data-cor="' + c + '" title="' + nome + '" aria-label="' + nome + '" onclick="ntMudarCor(\'' + c + '\')"></button>').join('') + '</div>') +
       (ro ? '' :
-      '<div class="nt2-barra" id="ntBarra">' +
+      '<div class="nt2-barra" id="ntBarra" hidden>' +
         btn('negrito', '<b>B</b>', 'Negrito (Ctrl+B)') + btn('italico', '<i>I</i>', 'Itálico (Ctrl+I)') + btn('titulo', 'T', 'Título de seção') +
         '<span class="sep"></span>' +
         btn('lista', '•', 'Lista') + btn('numerada', '1.', 'Lista numerada') + btn('tarefa', '☐', 'Lista de tarefas') +
         '<span class="sep"></span>' + btn('link', '🔗', 'Link (Ctrl+K)') +
         '<button type="button" class="nt2-modo" id="ntBtnModo" onclick="ntModo(NT.ed && NT.ed.modo === \'ler\' ? \'editar\' : \'ler\', true)"></button>' +
       '</div>') +
-      '<div class="nt2-tw" id="ntTw">' +
-        '<div class="nt2-mir nt2-texto" id="ntMir" aria-hidden="true"></div>' +
-        '<textarea id="ntTexto" class="nt2-texto" placeholder="Escreva aqui…"' + (ro ? ' readonly' : '') + ' oninput="ntAutoCaixa(this); ntDigitou(); ntAjustarAltura()" onblur="ntSalvar()" onkeydown="ntTecla(event)"></textarea>' +
-        '<div class="nt2-ov" id="ntOv"></div>' +
+      '<div class="nt2-rodape">' +
+        (lix ? '<button type="button" class="nt2-txt-bt" onclick="ntRestaurar(\'' + escaparAtributo(ed.id) + '\')">Restaurar</button>' : '') +
+        (ro ? '' :
+          ic(NT_IC.letra, 'Formatação', 'ntMostrarFaixa(\'ntBarra\')') +
+          ic(NT_IC.paleta, 'Cor da nota', 'ntMostrarFaixa(\'ntCores\')') +
+          ic(NT_IC.sino, 'Lembrete: escolher data e hora', 'ntAbrirLembrete()', ' id="ntBtnRelogio"') +
+          (!reg || ntMinha(reg) ? ic(NT_IC.compartilhar, 'Compartilhar ou atribuir tarefa', 'ntBotaoCompartilhar()') : '') +
+          ic(NT_IC.mic, 'Ditar (diga “título …” e depois o assunto)', 'ntDitar()', ' id="ntBtnDitar"') +
+          '<span class="nt2-mais">' + ic(NT_IC.mais, 'Mais opções', 'ntMostrarFaixa(\'ntMaisMenu\')') +
+            '<span class="nt2-mais-menu" id="ntMaisMenu" hidden>' +
+              '<button type="button" id="ntBtnFeita" onclick="ntBotaoConcluir()">' + (feita ? ICONE_NOTA.desfazer : ICONE_NOTA.ok) + '<span>' + (feita ? 'Reabrir' : 'Concluir') + '</span></button>' +
+              '<button type="button" onclick="ntMoverLixeira()">' + ICONE_NOTA.lixo + '<span>Mover para a lixeira</span></button>' +
+            '</span></span>' +
+          ic(NT_IC.desfazer, 'Desfazer', 'ntHistorico(-1)') +
+          ic(NT_IC.refazer, 'Refazer', 'ntHistorico(1)')) +
+        '<button type="button" class="nt2-txt-bt nt2-fechar" onclick="ntFechar()">Fechar</button>' +
       '</div>' +
-      '<div id="ntLer" class="nt2-ler" onclick="ntCliqueLer(event)"></div>' +
       '<div id="ntConversa"></div>' +
     '</div>';
   ntEl('ntTitulo').value = ed.campos['Título'];
@@ -700,6 +732,9 @@ function ntMontarEditor(ed) {
   ntEl('ntHora').value = hn;
   ntMostrarLembrete();
   ntEl('nt2').classList.add('com-editor');
+  ntEl('nt2').classList.toggle('inline', !!ed.inline);
+  ntDitarParar();
+  if (!ed.hist) { ed.hist = [{ t: ntEl('ntTitulo').value, n: ntEl('ntTexto').value }]; ed.hpos = 0; ed.hEm = 0; }
   if (ro) ed.modo = 'ler';
   ntModo(ed.modo);
   ntAtualizarExtras(ed);
@@ -1092,6 +1127,7 @@ function ntPintarJanela(ed) {
   if (!jan || ed !== NT.ed) return;
   const cor = ntCorDoEditor(ed);
   jan.style.setProperty('--cor', cor);
+  jan.classList.toggle('sem-cor', cor === NT_COR_PADRAO);
   (ntEl('ntCores') ? ntEl('ntCores').querySelectorAll('button') : []).forEach(b => {
     const sel = b.dataset.cor === cor;
     b.classList.toggle('sel', sel);
@@ -1107,7 +1143,7 @@ function ntMudarCor(cor) {
   ed.sujo = true;
   ntPintarJanela(ed);
   ntRenderItens();
-  ntSalvar(ed);
+  if (!ed.segurar) ntSalvar(ed);
 }
 function ntModo(modo, foco) {
   const ed = NT.ed;
@@ -1154,7 +1190,7 @@ function ntAjustarAltura() {
   const ta = ntEl('ntTexto'), tw = ntEl('ntTw');
   if (!ta || !tw || tw.style.display === 'none') return;
   ta.style.height = 'auto';
-  ta.style.height = Math.max(ta.scrollHeight + 2, 220) + 'px';
+  ta.style.height = Math.max(ta.scrollHeight + 2, NT.ed && NT.ed.inline ? 46 : 120) + 'px';
   ntDesenharCaixas();
 }
 // Por cima da caixa de texto aparecem, em cada linha de tarefa, uma caixa de verdade e um × para apagar.
@@ -1204,6 +1240,7 @@ function ntDigitou(imediato) {
   const ed = NT.ed;
   if (!ed || !ntEl('ntTitulo') || ntSoVer()) return;
   ed.campos = ntLerCamposTela();
+  ntGuardarPasso(ed);
   ed.sujo = true;
   ed.tDigitou = Date.now();
   ntGuardarRascunho(ed);
@@ -1211,7 +1248,7 @@ function ntDigitou(imediato) {
 }
 function ntAgendarSalvar(ed, ms) {
   if (ed.timer) clearTimeout(ed.timer);
-  ed.timer = setTimeout(() => { ed.timer = null; ntSalvar(ed); }, ms);
+  ed.timer = setTimeout(() => { ed.timer = null; if (!ed.segurar) ntSalvar(ed); }, ms);
 }
 function ntEstado(ed, estado) {
   if (ed) ed.estado = estado;
@@ -1219,7 +1256,7 @@ function ntEstado(ed, estado) {
   const el = ntEl('ntEstado');
   if (!el) return;
   const textos = {
-    '': '', pendente: 'Não salvo', salvando: 'Salvando…', salvo: '✓ Salvo',
+    '': '', pendente: ed.segurar ? '' : 'Não salvo', salvando: 'Salvando…', salvo: '✓ Salvo',
     erro: 'Erro ao salvar · tentar de novo', offline: 'Sem internet · guardado neste aparelho', conflito: 'Conflito de edição'
   };
   el.textContent = textos[estado] || '';
@@ -1229,8 +1266,10 @@ function ntEstado(ed, estado) {
 
 // Salva a nota no banco. Só grava se a versão no banco for a mesma que o editor leu (evita sobrescrever outro aparelho).
 async function ntSalvar(ed) {
+  if (!ed && NT.ed && NT.ed.segurar) return;   // nota nova ainda aberta: sair de um campo não grava
   ed = ed || NT.ed;
   if (!ed || ed.conflito || ntSoVer()) return;
+  ed.segurar = false;
   if (ed.timer) { clearTimeout(ed.timer); ed.timer = null; }
   if (!ed.sujo) return;
   if (ed.salvando) { ed.pendente = true; return; }
@@ -1400,6 +1439,15 @@ function ntAtualizarBotaoFeita() {
 }
 function ntFechar() {
   const ed = NT.ed;
+  ntDitarParar();
+  if (ed && ed.segurar && ed.sujo && !ntSoVer()) {
+    const c = ed.campos, texto = String(c['Nota'] || '').trim();
+    const simples = texto && texto.length <= 500 && !texto.includes('\n') && !/[☐☑]/.test(texto) && !String(c['Título'] || '').trim() && !c['Data'] && !c['Horário'] && !ed.extra['Cor'];
+    if (simples) {
+      if (!ntCriarPorTexto(texto)) return;
+      ed.sujo = false; ntLimparRascunho(ed.id);
+    }
+  }
   if (ed && (ed.sujo || ed.timer)) ntSalvar(ed);
   NT.ed = null;
   ntEditorVazio();
@@ -1484,6 +1532,136 @@ function ntExcluirDeVez(id) {
     chamarServidor('excluirRegistro', ['Notas', reg.ID], () => mostrarToast('Nota excluída.'), () => { carregarDados(); mostrarToast('Não foi possível excluir a nota.'); });
   });
 }
+
+// ---------- botões do rodapé ----------
+function ntMostrarFaixa(id) {
+  const el = ntEl(id);
+  if (!el) return;
+  el.hidden = !el.hidden;
+  if (id === 'ntBarra') ntAjustarAltura();
+}
+// Nota recém-criada precisa existir no banco antes de compartilhar ou concluir
+async function ntGarantirGravada() {
+  const ed = NT.ed;
+  if (!ed) return false;
+  if (!ed.novo) return true;
+  if (!String(ed.campos['Título']).trim() && !String(ed.campos['Nota']).trim()) { mostrarToast('Escreva a nota primeiro.'); return false; }
+  await ntSalvar(ed);
+  return !ed.novo && NT.ed === ed;
+}
+async function ntBotaoCompartilhar() { if (await ntGarantirGravada()) ntAbrirCompartilhar(); }
+async function ntBotaoConcluir() { if (await ntGarantirGravada()) ntAlternarFeita(NT.ed.id); }
+// Desfazer e refazer do título e do texto (vale para o que foi digitado, ditado ou formatado)
+function ntGuardarPasso(ed) {
+  if (!ed.hist) return;
+  const passo = { t: ntEl('ntTitulo').value, n: ntEl('ntTexto').value };
+  const atual = ed.hist[ed.hpos];
+  if (atual.t === passo.t && atual.n === passo.n) return;
+  const junta = ed.hpos > 0 && ed.hpos === ed.hist.length - 1 && Date.now() - ed.hEm < 700;
+  ed.hist.length = junta ? ed.hpos : ed.hpos + 1;
+  ed.hist.push(passo);
+  ed.hpos = ed.hist.length - 1;
+  ed.hEm = Date.now();
+}
+function ntHistorico(sentido) {
+  const ed = NT.ed;
+  if (!ed || !ed.hist || ntSoVer()) return;
+  ntDitarParar();
+  const i = ed.hpos + sentido;
+  if (i < 0 || i >= ed.hist.length) return;
+  ed.hpos = i; ed.hEm = 0;
+  ntEl('ntTitulo').value = ed.hist[i].t;
+  ntEl('ntTexto').value = ed.hist[i].n;
+  ntModo('editar');
+  ntDigitou();
+}
+
+// ---------- ditado: "título …" vai para o título; o assunto aparece no texto enquanto a pessoa fala ----------
+let ntDit = null;
+// Recebe os trechos reconhecidos (cada pausa abre um trecho) e separa título e texto
+function ntSepararDitado(trechos) {
+  const comando = /^(?:(?:nova|criar|crie uma|cria uma)\s+nota[\s,.:;-]*)?(?:com\s+)?(?:o\s+)?t[íi]tulo(?:\s+(?:é|vai\s+ser|ser[áa]|seria|fica)(?=[\s,.:;]|$))?[\s,.:;-]*/i;
+  const chave = /(?:^|[\s,.;:]+)(?:(?:o\s+)?(?:conte[úu]do|assunto|texto)(?:\s+(?:é|vai\s+ser|ser[áa]|seria))?|anota(?:\s+(?:para|pra)\s+mim)?|anote|escreve|escreva)(?=[\s,.:;]|$)[\s,.:;-]*/i;
+  const semChave = s => s.replace(/^(?:(?:o\s+)?(?:conte[úu]do|assunto)(?:\s+(?:é|vai\s+ser|ser[áa]|seria))?|anota(?:\s+(?:para|pra)\s+mim)?|anote|escreve|escreva)(?=[\s,.:;]|$)[\s,.:;-]*/i, '');
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  const m = comando.exec(trechos[0] || '');
+  if (!m) return { titulo: '', texto: cap(semChave(trechos.join(' ').trim())) };
+  let resto = trechos[0].slice(m[0].length).trim(), i = 1;
+  while (!resto && i < trechos.length) resto = trechos[i++];
+  let titulo = resto, texto = trechos.slice(i).join(' ');
+  const c = chave.exec(resto);
+  if (c) { titulo = resto.slice(0, c.index); texto = resto.slice(c.index + c[0].length) + ' ' + texto; }
+  else texto = semChave(texto.trim());
+  return { titulo: cap(titulo.replace(/[\s,.;:-]+$/, '')).slice(0, 200), texto: cap(texto.trim()) };
+}
+function ntDitarParar() {
+  if (!ntDit) return;
+  const r = ntDit;
+  ntDit = null;
+  try { r.stop(); } catch (e) { /* já parou */ }
+}
+function ntDitar() {
+  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (ntDit) { try { ntDit.stop(); } catch (e) { /* já parou */ } return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { mostrarToast('Este navegador não reconhece voz. Use o Chrome ou o Edge.'); return; }
+  if (!NT.ed) ntNova();
+  const ed = NT.ed;
+  if (!ed || !ntEl('ntTexto')) return;
+  ntModo('editar');
+  const tituloAntes = ntEl('ntTitulo').value, textoAntes = ntEl('ntTexto').value;
+  let ouvido = null, timer = null;
+  const rec = new SR();
+  rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+  const escrever = (p) => {
+    if (NT.ed !== ed || !ntEl('ntTexto')) return;
+    ntEl('ntTitulo').value = p.titulo || tituloAntes;
+    const item = /[☐☑]\s*$/.test(textoAntes);   // ditando dentro de um item de lista: continua na mesma linha
+    ntEl('ntTexto').value = textoAntes + (textoAntes && p.texto && !item ? '\n' : '') + p.texto;
+    ntDigitou(); ntAjustarAltura();
+  };
+  const parar = ms => { clearTimeout(timer); timer = setTimeout(() => { try { rec.stop(); } catch (e) { /* já parou */ } }, ms); };
+  rec.onresult = e => {
+    ouvido = ntSepararDitado(Array.from(e.results).map(r => r[0].transcript.trim()).filter(Boolean));
+    escrever(ouvido);
+    parar(5000);   // 5 s de silêncio encerra (dá tempo de pensar entre o título e o assunto)
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') mostrarToast('Microfone bloqueado. Permita o microfone para este site no navegador.');
+    else if (e.error === 'audio-capture') mostrarToast('Não encontrei um microfone.');
+  };
+  rec.onend = () => {
+    clearTimeout(timer);
+    if (ntDit === rec) ntDit = null;
+    const b = ntEl('ntBtnDitar'); if (b) b.classList.remove('ouvindo');
+    if (ouvido && ouvido.texto && typeof window.gcCorrigirTexto === 'function') { ouvido.texto = window.gcCorrigirTexto(ouvido.texto); escrever(ouvido); }
+  };
+  try { rec.start(); } catch (e) { return; }
+  ntDit = rec;
+  const b = ntEl('ntBtnDitar'); if (b) b.classList.add('ouvindo');
+  mostrarToast('Ouvindo… diga “título” e o nome, faça uma pausa e fale o assunto.');
+  parar(8000);
+}
+
+// ---------- menu do app na tela de Notas (computador): escondido, abre por cima pelo botão ☰ ----------
+function ntMenuApp(abrir) {
+  const sb = document.getElementById('sidebar'), aberto = document.body.classList.contains('gc-menu-aberto');
+  if (!sb) return;
+  if (abrir === undefined) abrir = !aberto;
+  if (abrir === aberto) return;
+  if (abrir) { NT.menuRecolhido = sb.classList.contains('collapsed'); sb.classList.remove('collapsed'); }
+  else if (NT.menuRecolhido) sb.classList.add('collapsed');
+  document.body.classList.toggle('gc-menu-aberto', abrir);
+}
+// Clique fora: fecha o menu do app e a nota nova aberta no topo (como no Keep)
+let ntApertouDentro = false;
+document.addEventListener('mousedown', e => { ntApertouDentro = !!(e.target.closest && e.target.closest('#ntEditor, #ntCriar')); }, true);
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!t.closest) return;
+  if (document.body.classList.contains('gc-menu-aberto') && !t.closest('#menuToggleBtn') && (!t.closest('#sidebar') || t.closest('.nav-btn'))) ntMenuApp(false);
+  if (NT.ed && NT.ed.inline && !ntApertouDentro && !t.closest('#ntEditor, #ntCriar') && t.closest('.main, #sidebar')) ntFechar();
+}, true);
 
 // ---------- barra de formatação e atalhos do editor ----------
 function ntFormatar(acao) {
