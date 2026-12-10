@@ -17,7 +17,7 @@
 * { box-sizing: border-box; }
 body {
 margin: 0;
-background: var(--cream);
+background: var(--white);
 color: var(--text);
 font-family: 'Poppins', sans-serif;
 font-size: 13px;
@@ -1124,4 +1124,19 @@ body.imp-rel #relFolha { display: block; font-family: inherit; color: #1B2330; -
 #relFolha .rf-pend ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
 #relFolha .rf-pend p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
 #relFolha .rf-rod { margin-top: 18px; font-size: 11px; color: var(--muted); text-align: right; }
+}
+
+/* ===== Tela cheia: conteúdo sem moldura; no computador o menu fica escondido e abre por cima pelo botão ☰ ===== */
+#page-module > .panel { border: 0; border-radius: 0; box-shadow: none; margin-bottom: 0; }
+@media screen and (min-width: 701px) {
+  .main { padding: 14px 20px 12px; }
+  #page-module > .panel { padding: 4px 0; }
+  #menuToggleBtn { display: inline-flex; align-items: center; justify-content: center; position: relative; }
+  .sidebar.sidebar, body:not(.gc-menu-aberto) :is(#gcSair, #gcConfig) { display: none !important; }
+  body.gc-menu-aberto .sidebar.sidebar { display: flex !important; position: fixed; left: 0; top: 0; bottom: 0; height: 100vh; width: 250px !important; min-width: 250px !important; padding: 17px 14px !important; z-index: 9500; overflow-y: auto; box-shadow: 6px 0 28px rgba(0,0,0,.35); }
+  body.gc-menu-aberto .sidebar :is(.brand-name, .nav-label, .nav-text) { display: revert !important; }
+  body.gc-menu-aberto .sidebar .nav-btn { justify-content: flex-start !important; padding-left: 14px !important; padding-right: 14px !important; }
+  body.gc-menu-aberto :is(#gcSair, #gcConfig) { z-index: 9501; }
+  /* bolinha no ☰ quando há nota esperando resposta (o selo do menu fica escondido) */
+  body:has(#badgeNotas:not([style*="none"])) #menuToggleBtn::after { content: ''; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: #E5484D; }
 }

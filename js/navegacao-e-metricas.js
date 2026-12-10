@@ -36,7 +36,7 @@ const p = (dados['Pacientes'] || []).find(item => igual(item['Paciente'], nome))
 return p?.['Telefone'] ? String(p['Telefone']).trim() : '';
 }
 function alternarMenu() {
-if (document.body.getAttribute('data-aba') === 'Notas' && window.matchMedia('(min-width: 701px)').matches) { ntMenuApp(); return; }
+if (window.matchMedia('(min-width: 701px)').matches) { ntMenuApp(); return; }   // computador: menu escondido, abre por cima
 const sidebar = document.getElementById('sidebar');
 const recolhido = sidebar.classList.toggle('collapsed');
 salvarPreferencia('menuRecolhido', recolhido);

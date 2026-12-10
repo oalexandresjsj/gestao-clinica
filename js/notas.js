@@ -1643,7 +1643,7 @@ function ntDitar() {
   parar(8000);
 }
 
-// ---------- menu do app na tela de Notas (computador): escondido, abre por cima pelo botão ☰ ----------
+// ---------- menu do app (computador, todas as telas): escondido, abre por cima pelo botão ☰ ----------
 function ntMenuApp(abrir) {
   const sb = document.getElementById('sidebar'), aberto = document.body.classList.contains('gc-menu-aberto');
   if (!sb) return;
@@ -1659,7 +1659,7 @@ document.addEventListener('mousedown', e => { ntApertouDentro = !!(e.target.clos
 document.addEventListener('click', e => {
   const t = e.target;
   if (!t.closest) return;
-  if (document.body.classList.contains('gc-menu-aberto') && !t.closest('#menuToggleBtn') && (!t.closest('#sidebar') || t.closest('.nav-btn'))) ntMenuApp(false);
+  if (document.body.classList.contains('gc-menu-aberto') && !t.closest('#menuToggleBtn') && (!t.closest('#sidebar') || t.closest('.nav-btn, .agc-dia, .agl-ir'))) ntMenuApp(false);
   if (NT.ed && NT.ed.inline && !ntApertouDentro && !t.closest('#ntEditor, #ntCriar') && t.closest('.main, #sidebar')) ntFechar();
 }, true);
 

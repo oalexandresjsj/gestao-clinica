@@ -54,7 +54,6 @@ body.gc-ro #btnNovoRegistro,body.gc-ro #btnImportarAgenda,body.gc-ro #btnLabs,bo
 }
 #gcTogSide{display:none}
 @media (min-width:701px){
-  #menuToggleBtn{display:none!important}
   #gcTogSide{display:flex;align-items:center;justify-content:flex-end;width:100%;background:transparent;border:0;color:rgba(255,255,255,.78);padding:2px 6px 10px;cursor:pointer}
   #gcTogSide svg{padding:7px;box-sizing:content-box;border-radius:10px}
   #gcTogSide:hover svg{background:rgba(255,255,255,.12);color:#fff}

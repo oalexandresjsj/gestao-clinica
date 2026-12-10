@@ -195,15 +195,6 @@ body[data-aba="Notas"] .module-toolbar .toolbar-left, body[data-aba="Notas"] .mo
 body[data-aba="Notas"] .module-toolbar .search-box { max-width: 720px; }
 body[data-aba="Notas"] #searchInput { width: 100%; box-sizing: border-box; height: 46px; border: 1px solid transparent; border-radius: 8px; background: rgba(95,99,104,.1); font-size: 15px; }
 body[data-aba="Notas"] #searchInput:focus { background: var(--white); box-shadow: 0 1px 3px rgba(60,64,67,.3); }
-@media (min-width: 701px) {
-  body[data-aba="Notas"] #menuToggleBtn { display: inline-flex !important; align-items: center; justify-content: center; }
-  body[data-aba="Notas"] .sidebar.sidebar, body[data-aba="Notas"]:not(.gc-menu-aberto) :is(#gcSair, #gcConfig) { display: none !important; }
-  body[data-aba="Notas"].gc-menu-aberto .sidebar.sidebar { display: flex !important; position: fixed; left: 0; top: 0; bottom: 0; height: 100vh; width: 250px !important; min-width: 250px !important; padding: 17px 14px !important; z-index: 9500; overflow-y: auto; box-shadow: 6px 0 28px rgba(0,0,0,.35); }
-  body[data-aba="Notas"].gc-menu-aberto .sidebar :is(.brand-name, .nav-label, .nav-text) { display: revert !important; }
-  body[data-aba="Notas"].gc-menu-aberto .sidebar .nav-btn { justify-content: flex-start !important; padding: 12px 14px !important; }
-  body[data-aba="Notas"].gc-menu-aberto :is(#gcSair, #gcConfig) { z-index: 9501; }
-}
-
 /* painel Compartilhar (dentro da janela da nota) */
 .nt2-compart { background: rgba(255,255,255,.5); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
 .nt2-cmp-tit { margin: 6px 0 4px; font-weight: 700; font-size: 12.5px; }

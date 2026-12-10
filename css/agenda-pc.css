@@ -4,8 +4,11 @@
   /* barra recolhida: o rosto da logo não pode ser cortado */
   .sidebar.collapsed .brand { padding-left: 0; padding-right: 0; justify-content: center; }
   .sidebar.collapsed .brand-icon { flex: none; }
-  /* tela mais cheia: sem título e sem faixa de pendências na Agenda */
-  body[data-aba="Agenda"] .topbar { display: none; }
+  /* tela mais cheia: sem título e sem faixa de pendências na Agenda; do topo fica só o botão ☰ */
+  body[data-aba="Agenda"] .main { position: relative; }
+  body[data-aba="Agenda"] .topbar { position: absolute; left: 12px; top: 13px; margin: 0; z-index: 35; }
+  body[data-aba="Agenda"] .topbar-left > :not(#menuToggleBtn), body[data-aba="Agenda"] .top-date { display: none !important; }
+  body[data-aba="Agenda"] #agendaPainel .ag-semana { padding-left: 44px; }
   body[data-aba="Agenda"] #faixaPendencias { display: none !important; }
   /* agenda ocupa a tela toda ao lado da barra lateral (sem a moldura bege e sem o cartão branco) */
   body[data-aba="Agenda"] .main { padding: 0; }
