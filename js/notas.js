@@ -478,7 +478,7 @@ function renderizarNotas() {
             '<button type="button" class="nt2-ic" title="Nova lista de tarefas" aria-label="Nova lista de tarefas" onclick="ntNovaLista()">' + NT_IC.tarefa + '</button>' +
             '<button type="button" class="nt2-ic" title="Ditar uma nota" aria-label="Ditar uma nota" onclick="ntDitar()">' + NT_IC.mic + '</button>' +
           '</div>' +
-          '<section class="nt2-editor" id="ntEditor" onclick="if(event.target===this)ntFechar()"></section>' +
+          '<section class="nt2-editor" id="ntEditor"></section>' +
           '<div class="nt2-lista-cab" id="ntListaCab"></div>' +
           '<div class="nt2-itens" id="ntItens"></div>' +
         '</section>' +

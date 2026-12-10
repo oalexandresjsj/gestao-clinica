@@ -167,7 +167,7 @@
     o.innerHTML = '<div class="gp2-box"><div class="gp2-top"><b>Equipe e acessos</b><button type="button" class="gp2-x" data-f="1" aria-label="Fechar">✕</button></div><div class="gp2-abas"></div><div class="gp2-dica"></div><div class="gp2-lista"></div></div>';
     document.body.appendChild(o); desenhar(o); consultar(); carregarEquipe();
     o.addEventListener('click', function(e){
-      if (e.target === o || e.target.closest('[data-f]')) { fechar(); return; }
+      if (e.target.closest('[data-f]')) { fechar(); return; }
       var bc = e.target.closest('[data-cli]'); if (bc) { rodarCli(o, bc.dataset.cli); return; }
       var tb = e.target.closest('.gp2-abas button');
       if (tb) { aba = tb.dataset.aba; aberto = ''; desenhar(o); if (aba === 'eq') carregarEquipe(); return; }

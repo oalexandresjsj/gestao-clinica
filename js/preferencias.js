@@ -140,7 +140,6 @@
   function fotoPronta(){ var c = document.createElement('canvas'); c.width = c.height = 256; desenhar(c, 256); return c.toDataURL('image/jpeg', 0.85); }
   document.addEventListener('click', function(e){
     var o = document.getElementById('gcPerfil'); if (!o || !o.contains(e.target)) return;
-    if (o.classList.contains('gp-solo') && e.target === o) { try { history.back(); } catch(x){ fechar(); } return; }
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.v) { if (b.dataset.v==='editar' && o.dataset.v==='recortar') { tela('editar'); var a4 = document.getElementById('gpApelido'); if (a4 && rascunho!=null) a4.value = rascunho; return; } if (b.dataset.v==='fechar') { try { history.back(); } catch(x){ fechar(); } } else tela(b.dataset.v); return; }
     if (b.dataset.ir) { tela(b.dataset.ir); return; }

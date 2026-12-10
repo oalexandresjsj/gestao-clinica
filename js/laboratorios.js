@@ -43,7 +43,7 @@
     desenhar();
     window.gcCarregarLabs().then(desenhar);
     o.addEventListener('click', function(e){
-      if (e.target === o || e.target.closest('[data-f]')) { fechar(); return; }
+      if (e.target.closest('[data-f]')) { fechar(); return; }
       if (e.target.closest('[data-add]')) {
         var v = lista.querySelector('.gl-vazio'); if (v) v.remove();
         lista.insertAdjacentHTML('beforeend', linha({})); var ins = lista.querySelectorAll('.gl-n'); ins[ins.length-1].focus(); return;
