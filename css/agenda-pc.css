@@ -123,11 +123,16 @@
   body[data-aba="Agenda"] .ag-grade th.hoje { color: var(--orange); }
   body[data-aba="Agenda"] .ag-grade td { border-color: #F0F1F4; }
   body[data-aba="Agenda"] .ag-grade td.hora { font-size: 12px; color: #8A93A3; border-right: 1px solid #E4E6EC; }
-  body[data-aba="Agenda"] .ag-pac { background: #fff; color: #1F2937; border: 1px solid #E4E6EC; border-left: 4px solid var(--st, #B57614); border-bottom: 1px solid #E4E6EC; border-radius: 12px; padding: 6px 10px; margin-bottom: 3px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 2px rgba(31,41,55,.06); }
-  body[data-aba="Agenda"] .ag-pac:hover { box-shadow: 0 4px 12px rgba(31,41,55,.14); }
+  /* cartão do paciente: fundo branco, borda preta fina, faixa de cor embaixo (cor = status) */
+  body[data-aba="Agenda"] .ag-pac { background: #fff; color: #1F2937; border: 1px solid #1F2937; border-bottom: 3px solid var(--st, #B57614); border-radius: 8px; padding: 6px 10px; margin-bottom: 0; font-size: 13px; font-weight: 600; box-shadow: none; }
+  body[data-aba="Agenda"] .ag-pac:hover { box-shadow: 0 3px 10px rgba(31,41,55,.16); }
   body[data-aba="Agenda"] .ag-pac.faltou { color: #A33B3B; }
-  body[data-aba="Agenda"] .ag-cel-in .ag-pac.sozinho { flex: 0 0 72%; }
-  body[data-aba="Agenda"] .ag-vaga { border: 1.5px dashed #C5CAD3; border-radius: 12px; color: #8A93A3; }
+  /* cartão ocupa quase toda a célula; o + dashed fica ao lado */
+  body[data-aba="Agenda"] .ag-cel-in .ag-pac.sozinho { flex: 1 1 0; }
+  body[data-aba="Agenda"] .ag-vaga { flex: 0 0 30px; min-width: 30px; border: 1px dashed #9AA6BD; border-radius: 8px; color: #6B7893; background: #fff; }
+  /* fundo da grade branco; dias fechados com listras rosadas, como na referência */
+  body[data-aba="Agenda"] .ag-grade td.ag-cel { background-color: #fff; }
+  body[data-aba="Agenda"] .ag-cel.fechado:not(.hoje) { background: repeating-linear-gradient(135deg, #F6EEF2, #F6EEF2 6px, #EFE2E9 6px, #EFE2E9 12px) !important; }
   .ag-legenda { display: flex; flex-wrap: wrap; gap: 16px; padding: 2px 2px 12px; font-size: 13px; color: #5B6577; }
   .ag-legenda span { display: inline-flex; align-items: center; gap: 7px; }
   .ag-legenda i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #B57614; }
@@ -191,3 +196,8 @@
 #modalOverlay.ag-editar .ag-ed-legenda span.cheio::before { background: #EEF0F3; border-color: #EEF0F3; }
 #modalOverlay.ag-editar .ag-ed-legenda span.indisp::before { border-style: dashed; }
 @media (max-width: 700px) { #modalOverlay.ag-editar .ag-ed-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* computador: janela de Editar consulta mais larga e observação com mais espaço */
+@media (min-width: 701px) {
+  #modalOverlay.ag-editar .modal { width: min(780px, 94vw); max-width: 780px; max-height: 92vh; overflow-y: auto; }
+  #modalOverlay.ag-editar .field textarea { min-height: 170px; line-height: 1.5; }
+}
