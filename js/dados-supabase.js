@@ -295,13 +295,22 @@
     }
     const prep = gcPrepararRegistro(aba, novo, true, alteracoes);
     prep['ID'] = id;
-    const linha = gcParaBanco(aba, prep); delete linha.id;
-    const sv = gcOk(await sb.from(tb).update(linha).eq('id', id).select('*').maybeSingle(), aba);
+    // grava só o que mudou: regravar a linha inteira fazia o banco recusar e desfazia mudanças feitas por outra pessoa
+    const mudou = {};
+    Object.keys(prep).forEach(k => {
+      if (k !== 'ID' && (Object.prototype.hasOwnProperty.call(alteracoes, k) || JSON.stringify(prep[k]) !== JSON.stringify(atual[k]))) mudou[k] = prep[k];
+    });
+    const linha = gcParaBanco(aba, mudou);
+    let gravada = r.data;
+    if (Object.keys(linha).length) {
+      gravada = gcOk(await sb.from(tb).update(linha).eq('id', id).select('*').maybeSingle(), aba).data;
+      if (!gravada) throw new Error('O banco não aceitou a alteração.');
+    }
     const s = gcColetarSync(aba, [prep]);
     if (s.nomes.length) await gcSincronizarPacientes(s.nomes, s.tels);
     let posop = null;
     if (aba === 'Agenda' && Object.prototype.hasOwnProperty.call(alteracoes, 'Status')) posop = await gcRegraPosOpAgenda(prep);
-    return { sucesso: true, mensagem: 'Registro atualizado com sucesso!', registro: gcParaTela(aba, sv.data || linha), posop: posop };
+    return { sucesso: true, mensagem: 'Registro atualizado com sucesso!', registro: gcParaTela(aba, gravada), posop: posop };
   }
 
   async function gcExcluir(aba, id) {
@@ -324,7 +333,8 @@
         }
       }
     }
-    gcOk(await sb.from(tb).delete().eq('id', id), aba);
+    const apagado = gcOk(await sb.from(tb).delete().eq('id', id).select('id'), aba);
+    if (!apagado.data || !apagado.data.length) throw new Error('O banco não aceitou a exclusão.');
     return Object.assign({ sucesso: true, mensagem: 'Registro excluído!' }, extra);
   }
 

@@ -85,7 +85,14 @@
 .nt2-titulo { width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 22px; font-weight: 800; padding: 4px 0; }
 .nt2-titulo::placeholder { color: #B5BBC5; }
 .nt2-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
-.nt2-meta label { display: inline-flex; align-items: center; gap: 5px; }
+.nt2-relogio { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+.nt2-relogio svg { width: 18px; height: 18px; }
+.nt2-relogio:hover { background: rgba(31,41,51,.08); }
+.nt2-relogio.ativo { color: var(--blue); }
+.nt2-relogio:disabled { cursor: default; opacity: .6; }
+.nt2-quando { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt2-quando[hidden] { display: none; }
+.nt2-quando-x { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; }
 .nt2-meta input { border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12px; color: var(--text); background: var(--white); }
 .nt2-datas { margin-left: auto; font-size: 11px; }
 .nt2-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; background: var(--cream); }

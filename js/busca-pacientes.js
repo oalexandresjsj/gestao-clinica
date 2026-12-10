@@ -1,6 +1,4 @@
 /* ===== Busca de paciente no agendamento: acha o trecho em qualquer parte do nome ===== */
-let pacAchados = [];
-let pacAtivo = 0;
 function pacNormaliza(s) {
 return semAcento(String(s || '').toLowerCase()).replace(/\s+/g, ' ').trim();
 }
@@ -49,9 +47,6 @@ if ((' ' + alvo).indexOf(' ' + termos[0]) >= 0) return 1;
 return 2;
 };
 return achados.sort((a, b) => (posicao(a) - posicao(b)) || porNome(a, b));
-}
-function pacientesQueCombinam(trecho) {
-return pacientesBusca(trecho).map(p => p.nome);
 }
 /* ===== Lista de sugestões de pacientes (única para todas as barras): vem só do cadastro, nunca do navegador ===== */
 let pacSug = { input: null, achados: [], ativo: 0, modo: '' };

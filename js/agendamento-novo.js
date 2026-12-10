@@ -63,13 +63,16 @@ for (let x = 420; x < 1140; x += 30) horas.push(x);
 aviso1 = 'Este dia não tem expediente pela escala; mostrando horários padrão.';
 }
 titulo.textContent = 'Horários de ' + formatarData(iso) + ' (' + diaDaSemanaISO(iso) + ')';
-const sel = hidden.value;
+// o horário clicado na agenda chega como "17h30" e os botões usam "17:30": compara no mesmo formato
+const sel = normalizarHora(hidden.value);
+const selMin = sel ? minutosDe(sel) : -1;
+if (selMin >= 0 && horas.indexOf(selMin) < 0) horas = horas.concat(selMin).sort((x, y) => x - y); // clique fora do expediente
 let selOk = false;
 grade.innerHTML = horas.map(x => {
 const rot = rotuloMinutos(x);
 const conf = conflitoAgenda({ 'Data do atendimento': iso, 'Horário': rot, 'Duração': dur, 'Procedimento': proc }, '');
 if (conf) return `<div class="ag-novo-slot ocupado" title="${escaparAtributo(conf)}">${rot}<small>ocupado</small></div>`;
-const marcado = rot === sel;
+const marcado = normalizarHora(rot) === sel;
 if (marcado) selOk = true;
 return `<button type="button" class="ag-novo-slot livre${marcado ? ' sel' : ''}" onclick="agNovoEscolherHorario('${rot}')">${rot}<small>${marcado ? 'escolhido' : 'livre'}</small></button>`;
 }).join('');

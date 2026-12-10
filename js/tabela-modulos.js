@@ -343,7 +343,7 @@ alteracoes = { 'Último contato': hoje, 'Retorno do paciente': 'Aguardando', 'Pr
 if (tipo === 'confirmarNovoNota') { confirmarNovoPacienteNota(id); return; }
 if (tipo === 'tentarAgendarNota') { tentarAgendarNota(id); return; }
 if (tipo === 'concluirNota') {
-salvarAlteracaoRapida('Notas', registro, { 'Status': 'Feita' });
+ntAlternarFeita(id);   // mesmo caminho da bolinha: confirma e manda para a Lixeira
 return;
 }
 if (tipo === 'retornoBoleto') {
@@ -498,7 +498,7 @@ console.error(erro);
 gravacoesPendentes[chave]--;
 Object.keys(alteracoes).forEach(campo => { registroLocal[campo] = copiaAnterior[campo]; });
 renderizarTelaAtual();
-mostrarToast('Não foi possível salvar. A alteração foi desfeita.');
+mostrarToast('Não foi possível salvar. A alteração foi desfeita. ' + ((erro && erro.message) || ''));
 });
 }
 function renderizarCelula(campo, valor, id) {

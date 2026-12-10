@@ -200,7 +200,6 @@ function ntEu() { return String((window.gcPerfil && window.gcPerfil.id) || ''); 
 function ntMinha(r) { return !r['Criado por'] || String(r['Criado por']) === ntEu(); }
 // Administrador: o banco libera a leitura de todas as notas; as dos outros ficam em "Notas da equipe" (ntNotasEquipe)
 function ntEhAdmin() { return !!(window.gcPerfil && window.gcPerfil.papel === 'admin'); }
-function ntNaMinhasArea(r) { return ntMinha(r); }
 // Compartilhada comigo: de outra pessoa. Para o administrador, só as que de fato foram abertas para ele
 function ntNaCompartilhadas(r) {
   if (ntMinha(r)) return false;
@@ -211,14 +210,10 @@ function ntNaCompartilhadas(r) {
 function ntEhLista(r) {
   return String((r && r['Nota']) || '').split('\n').some(l => !!ntTarefaLinha(l));
 }
-// Pode alterar o texto da nota? Só o dono. Exceções: lista de tarefas e nota aberta para a equipe com "editar"
+// Pode mexer na nota (concluir, editar, mandar para a lixeira)? Quem recebeu a nota pode tudo, como o dono.
+// Única exceção: o administrador só lê notas de outras pessoas que não foram para ele (regra do banco).
 function ntPodeEditar(r) {
-  if (!r) return true;
-  if (ntMinha(r)) return true;
-  // Administrador olhando a nota de outra pessoa que não foi para ele (aba "Notas da equipe"): só leitura
-  if (ntEhAdmin() && !ntNaCompartilhadas(r)) return false;
-  if (r['Equipe'] === 'editar') return true;
-  return ntEhLista(r);
+  return !r || !ntEhAdmin() || ntMinha(r) || ntNaCompartilhadas(r);
 }
 // Marca "resolvida" só visual, para o administrador acompanhar notas de outras pessoas. Fica neste navegador (localStorage), nunca vai ao banco.
 function ntChaveResolvidas() { return 'gcNotasResolvidas:' + ntEu(); }
@@ -491,7 +486,7 @@ function renderizarNotas() {
 }
 function ntContar(filtro) {
   const hoje = dataHojeISO();
-  return (dados['Notas'] || []).filter(r => ntNaMinhasArea(r) && ntPassaFiltro(r, filtro, hoje)).length;
+  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntPassaFiltro(r, filtro, hoje)).length;
 }
 function ntPassaFiltro(r, filtro, hoje) {
   if (filtro === 'lixeira') return ntApagada(r);
@@ -545,7 +540,7 @@ function ntListaFiltrada() {
   const quando = (r) => String(r['Atualizado em'] || r['Criado em'] || '9999');   // recém-criada (ainda sem data do banco) fica no topo
   const pessoa = NT.area === 'pessoa', equipe = NT.area === 'equipe';
   return (pessoa ? ntNotasDaPessoa(NT.pessoa) : equipe ? ntNotasEquipe(NT.sub, NT.dono) : (dados['Notas'] || []))
-    .filter(r => ((pessoa || equipe) || (ntNaMinhasArea(r) && ntPassaFiltro(r, NT.filtro, hoje)))
+    .filter(r => ((pessoa || equipe) || (ntMinha(r) && ntPassaFiltro(r, NT.filtro, hoje)))
       && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
     .sort((a, b) => {
       if (NT.area === 'minhas' && NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
@@ -580,13 +575,13 @@ function ntRenderItens() {
     else if (ag) chips.push('<span class="nt2-chip ok">' + escaparHTML(ag) + '</span>');
     if (!ntMinha(r)) {
       chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(r['Criado por'])) + '</span>');
-      chips.push('<span class="nt2-chip">' + (ntPodeEditar(r) ? 'Pode editar' : 'Só ver') + '</span>');
+      if (!ntPodeEditar(r)) chips.push('<span class="nt2-chip">Só ver</span>');
       if (equipe) {
         const dn = ntDestinosIds(r).filter(u => u !== String(r['Criado por'])).map(ntNomeColega);
         if (r['Equipe']) dn.unshift('Equipe');
         if (dn.length) chips.push('<span class="nt2-chip">Para: ' + escaparHTML(dn.join(', ')) + '</span>');
       }
-    } else if (r['Equipe']) chips.push('<span class="nt2-chip">Equipe: ' + (r['Equipe'] === 'editar' ? 'pode editar' : 'só ver') + '</span>');
+    } else if (r['Equipe']) chips.push('<span class="nt2-chip">Equipe</span>');
     if (ntMinha(r)) { const cc = ntChipCompart(r.ID); if (cc) chips.push(cc); }
     if (ntLerRascunho(r.ID)) chips.push('<span class="nt2-chip rasc" title="Há alterações guardadas só neste aparelho">rascunho</span>');
     const acoes = lix && ntPodeEditar(r)
@@ -726,8 +721,12 @@ function ntMontarEditor(ed) {
       '<div id="ntAgenda"></div>' +
       '<input type="text" id="ntTitulo" class="nt2-titulo" maxlength="200" placeholder="Título" autocomplete="off"' + (ro ? ' readonly' : '') + ' oninput="ntDigitou()" onblur="ntSalvar()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ntModo(\'editar\', true);}">' +
       '<div class="nt2-meta">' +
-        '<label title="A nota aparece no Hoje a partir desta data">' + ICONE_NOTA.relogio + '<input type="date" id="ntData"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true)"></label>' +
-        '<label><input type="time" id="ntHora"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true)"></label>' +
+        '<button type="button" class="nt2-relogio" id="ntBtnRelogio" onclick="ntAbrirLembrete()"' + (ro ? ' disabled' : '') + ' title="Lembrete: escolher data e hora" aria-label="Lembrete: escolher data e hora">' + ICONE_NOTA.relogio + '</button>' +
+        '<span class="nt2-quando" id="ntLembreteCampos" hidden>' +
+          '<input type="date" id="ntData" title="A nota aparece no Hoje a partir desta data"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true); ntMostrarLembrete()">' +
+          '<input type="time" id="ntHora"' + (ro ? ' disabled' : '') + ' onchange="ntDigitou(true); ntMostrarLembrete()">' +
+          (ro ? '' : '<button type="button" class="nt2-quando-x" onclick="ntTirarLembrete()" title="Tirar o lembrete" aria-label="Tirar o lembrete">×</button>') +
+        '</span>' +
         '<span class="nt2-datas" id="ntDatas"></span>' +
       '</div>' +
       (ro ? '' : '<div class="nt2-cores" id="ntCores" role="radiogroup" aria-label="Cor da nota">' + NT_CORES.map(([c, nome]) =>
@@ -752,6 +751,7 @@ function ntMontarEditor(ed) {
   ntEl('ntTexto').value = ntParaVisual(ed.campos['Nota']);
   ntEl('ntData').value = ed.campos['Data'] || '';
   ntEl('ntHora').value = hn;
+  ntMostrarLembrete();
   ntEl('nt2').classList.add('com-editor');
   if (ro) ed.modo = 'ler';
   ntModo(ed.modo);
@@ -762,6 +762,28 @@ function ntMontarEditor(ed) {
   NT.cvResp = null; NT.cvEd = null;
   ntRenderConversa();
   if (!ed.novo && ntConversaVale(reg)) ntCarregarConversa(ed.id);
+}
+// Lembrete (data e hora): fica só o reloginho; os campos aparecem ao clicar nele ou quando a nota já tem data
+function ntMostrarLembrete(abrir) {
+  const q = ntEl('ntLembreteCampos'), b = ntEl('ntBtnRelogio');
+  if (!q || !b) return;
+  const tem = !!(ntEl('ntData').value || ntEl('ntHora').value);
+  q.hidden = !(tem || abrir);
+  b.classList.toggle('ativo', tem);
+  b.setAttribute('aria-expanded', String(!q.hidden));
+}
+function ntAbrirLembrete() {
+  const q = ntEl('ntLembreteCampos');
+  if (!q) return;
+  ntMostrarLembrete(q.hidden);
+  if (!q.hidden) ntEl('ntData').focus();
+}
+function ntTirarLembrete() {
+  if (ntSoVer()) return;
+  ntEl('ntData').value = '';
+  ntEl('ntHora').value = '';
+  ntMostrarLembrete();
+  ntDigitou(true);
 }
 function ntAtualizarExtras(ed) {
   const reg = ntPorId(ed.id);
@@ -1067,7 +1089,7 @@ async function ntSalvarCompartilhar() {
 async function ntGravarCompart(id, escolhidos, tarSel) {
   const sb = window.gcSb;
   if (!navigator.onLine) throw new Error('Sem internet');
-  // 1) compartilhamentos: remove os desmarcados, troca "ver/editar" e acrescenta os novos
+  // 1) compartilhamentos: remove os desmarcados, libera os antigos que eram só leitura e acrescenta os novos
     const atuais = (dados['_compartilhamentos'] || []).filter(c => String(c.nota_id) === String(id));
     for (const c of atuais) {
       if (Object.prototype.hasOwnProperty.call(escolhidos, String(c.usuario_id))) continue;
@@ -1389,6 +1411,7 @@ function ntPreencherCampos(ed) {
   if (foco) { try { ta.setSelectionRange(Math.min(a, ta.value.length), Math.min(b, ta.value.length)); } catch (e) {} }
   ntEl('ntData').value = ed.campos['Data'] || '';
   ntEl('ntHora').value = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
+  ntMostrarLembrete();
   ntModo(ed.modo);
 }
 // Depois que os dados recarregam (tempo real), confere se a nota aberta mudou em outro aparelho
@@ -1437,30 +1460,51 @@ function ntFechar() {
 }
 
 // ---------- ações da nota ----------
+// Bolinha (e botão "Concluir" da janela): concluir manda a nota para a Lixeira, depois de perguntar; reabrir só troca o status.
 function ntAlternarFeita(id) {
-  const ed = NT.ed;
-  if (ed && String(ed.id) === String(id)) {
-    if (ntSoVer()) return;
-    const reg = ntPorId(id);
-    const atual = ed.extra['Status'] || (reg ? reg['Status'] : 'Pendente');
-    ed.extra['Status'] = igual(atual, 'Feita') ? 'Pendente' : 'Feita';
-    if (reg) reg['Status'] = ed.extra['Status'];
-    ed.sujo = true;
-    ntAtualizarBotaoFeita();
-    ntRenderItens();
-    ntSalvar(ed);
-    return;
-  }
-  // Nota que não está aberta: confere a permissão antes de gravar o status
-  const reg0 = ntPorId(id);
   if (document.body.classList.contains('gc-ro')) { mostrarToast('Você só pode ver as notas.'); return; }
-  if (reg0 && NT.area === 'equipe' && !ntPodeEditar(reg0)) {   // nota de outra pessoa: marca só visual, neste navegador (não grava no banco)
+  id = String(id);
+  if (id.startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return; }
+  const reg = ntPorId(id);
+  if (!reg) return;
+  if (NT.area === 'equipe' && !ntPodeEditar(reg)) {   // nota de outra pessoa: marca só visual, neste navegador (não grava no banco)
     ntMarcarResolvidaLocal(id, !ntResolvidaLocal(id));
     ntRenderItens();
     return;
   }
-  if (reg0 && !ntPodeEditar(reg0)) { mostrarToast('Você só pode ver as notas.'); return; }
-  alternarNotaFeita(id);
+  if (!ntPodeEditar(reg)) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (NT.ed && String(NT.ed.id) === id && NT.ed.sujo) { mostrarToast('Aguarde a nota terminar de salvar e tente de novo.'); return; }
+  if (ntFeita(reg)) { ntGravarNota(reg, { 'Status': 'Pendente' }, 'Nota reaberta.'); return; }
+  perguntarSimNao('Concluir esta nota?', 'Ela vai para a Lixeira e some da lista. Dá para restaurar pela Lixeira. Tem certeza que concluiu?', () => {
+    ntGravarNota(reg, { 'Status': 'Feita', 'Excluída em': new Date().toISOString() }, 'Nota concluída e enviada para a Lixeira.');
+  });
+}
+// Grava só os campos informados, direto no banco, e confere se o banco realmente alterou a linha.
+// Antes, a alteração era dada como salva mesmo quando o banco não mudava nada; aí a nota voltava sozinha ao recarregar.
+async function ntGravarNota(reg, campos, msgOk) {
+  const id = String(reg.ID);
+  const antes = {};
+  Object.keys(campos).forEach(k => { antes[k] = reg[k]; });
+  Object.assign(reg, campos);
+  ntRenderLado(); ntRenderItens();
+  const r = await window.gcSb.from('notas').update(gcParaBanco('Notas', campos)).eq('id', id).select('*').maybeSingle();
+  if (r.error || !r.data) {
+    console.error('Nota não gravada:', r.error || 'o banco não devolveu a linha alterada');
+    Object.assign(reg, antes);
+    ntRenderLado(); ntRenderItens();
+    mostrarToast('Não foi possível salvar a nota: ' + (r.error ? r.error.message : 'o banco não aceitou a alteração.'));
+    return false;
+  }
+  Object.assign(reg, gcParaTela('Notas', r.data));
+  const ed = NT.ed;
+  if (ed && String(ed.id) === id) {
+    Object.keys(campos).forEach(k => { delete ed.extra[k]; });   // o editor não pode reenviar um status antigo
+    if (campos['Excluída em']) { NT.ed = null; ntEditorVazio(); }
+    else ntAplicarGravado(ed, r.data);
+  }
+  ntRenderLado(); ntRenderItens();
+  mostrarToast(msgOk);
+  return true;
 }
 async function ntMoverLixeira() {
   const ed = NT.ed;
@@ -1477,15 +1521,14 @@ async function ntMoverLixeira() {
 function ntRestaurar(id) {
   const reg = notaPorId(id);
   if (!reg) return;
-  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
-  salvarAlteracaoRapida('Notas', reg, { 'Excluída em': '' });
+  if (document.body.classList.contains('gc-ro') || !ntPodeEditar(reg)) { mostrarToast('Você só pode ver as notas.'); return; }
   if (NT.ed && String(NT.ed.id) === String(id)) { NT.ed = null; ntEditorVazio(); }
-  mostrarToast('Nota restaurada.');
+  ntGravarNota(reg, { 'Excluída em': '' }, 'Nota restaurada.');
 }
 function ntExcluirDeVez(id) {
   const reg = notaPorId(id);
   if (!reg) return;
-  if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
+  if (document.body.classList.contains('gc-ro') || !ntPodeEditar(reg)) { mostrarToast('Você só pode ver as notas.'); return; }
   perguntarSimNao('Excluir de vez?', 'A nota "' + ntTitulo(reg) + '" será apagada para sempre. Não dá para desfazer.', () => {
     dados['Notas'] = dados['Notas'].filter(r => r !== reg);
     ntLimparRascunho(id);
@@ -1590,11 +1633,6 @@ function notaPorId(id) {
 const reg = (dados['Notas'] || []).find(r => String(r.ID) === String(id));
 if (reg && String(reg.ID).startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return null; }
 return reg || null;
-}
-function alternarNotaFeita(id) {
-const reg = notaPorId(id);
-if (!reg) return;
-salvarAlteracaoRapida('Notas', reg, { 'Status': igual(reg['Status'], 'Feita') ? 'Pendente' : 'Feita' });
 }
 function criarNota(campos, aposCriar) {
 const reg = Object.assign({ ID: 'tmp-' + Date.now(), 'Nota': '', 'Data': '', 'Horário': '', 'Status': 'Pendente', 'Cor': '' }, campos);
