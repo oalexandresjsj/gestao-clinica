@@ -426,7 +426,6 @@ html[data-tema="escuro"] .reag-aviso.info { background: rgba(77,96,128,.28); col
 .st-menu .st-sit-rot { width: 100%; font-size: 12px; color: var(--muted); padding: 0 6px; }
 .st-menu button.st-sit-btn { flex: 1; width: auto; justify-content: center; border: 1px solid var(--border); font-weight: 600; }
 .st-menu button.st-sit-btn.ativo { background: #FDEBDD; color: #C65A12; border-color: #F3C49C; }
-.st-menu .st-selo-pac { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--green-light); color: var(--green); margin: 0 4px; }
 html[data-tema="escuro"] .st-menu button.st-sit-btn.ativo { background: #3C2A1B; color: #F5B27A; border-color: #6B4526; }
 /* Leads (Orçamento em aberto): conversas e marca "lead" */
 .alert-tag.gc-lead { background: #FDEBDD; color: #C65A12; margin-left: 6px; }

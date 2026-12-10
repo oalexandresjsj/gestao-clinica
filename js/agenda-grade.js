@@ -107,6 +107,8 @@ if (m) m.remove();
 const ICONE_PERFIL_AG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.2c1.4-2 3.5-3 5.8-3s4.4 1 5.8 3"/></svg>';
 const ICONE_LAPIS_AG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const ICONE_LIXO_AG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+const ICONE_OBS_AG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>';
+const ICONE_CAL_AG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>';
 const AG_DIAS_CURTOS_JANELA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const AG_MESES_JANELA = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 function agDataLongaJanela(iso) {
@@ -130,13 +132,13 @@ if (opcoes.indexOf(atual) < 0) opcoes.unshift(atual);
 const abrePront = 'abrirPerfilPacienteDaAgenda(\'' + idEsc + '\')';
 return '<div class="ag-cartao">' +
 '<div class="ag-topo"><span class="ag-avatar">' + escaparHTML(iniciais || '?') + '</span><div class="ag-idnome">' +
-'<div class="ag-nome" title="Abrir cadastro do paciente" onclick="' + abrePront + '">' + escaparHTML(nome) + '</div>' +
+'<div class="ag-nome">' + escaparHTML(nome) + '</div>' +
 (tel ? '<button type="button" class="ag-tel" title="Copiar o contato" onclick="copiarContatoAgenda(\'' + idEsc + '\')">' + escaparHTML(tel) + '</button>' : '<div class="ag-tel sem">Sem telefone</div>') +
 '</div></div>' +
 '<button type="button" class="ag-pront" onclick="' + abrePront + '">' + ICONE_PERFIL_AG + '<span>Prontuário</span></button>' +
 (typeof gcHtmlSituacaoAgenda === 'function' ? gcHtmlSituacaoAgenda(r, idEsc) : '') +
-'<div class="ag-obs">' + (obs ? escaparHTML(obs) : '<span>Nada anotado</span>') + '</div>' +
-'<div class="ag-data"><div class="ag-data-txt"><b>' + (iso ? escaparHTML(agDataLongaJanela(iso)) : '') + (hIni ? ' | ' + hIni + ' – ' + hFim : '') + '</b>' +
+'<div class="ag-obs-linha"><span class="ag-ic" title="Observação">' + ICONE_OBS_AG + '</span><div class="ag-obs">' + (obs ? escaparHTML(obs) : '<span>Nada anotado</span>') + '</div></div>' +
+'<div class="ag-data"><span class="ag-ic" title="Data e horário">' + ICONE_CAL_AG + '</span><div class="ag-data-txt"><b>' + (iso ? escaparHTML(agDataLongaJanela(iso)) : '') + (hIni ? ' | ' + hIni + ' – ' + hFim : '') + '</b>' +
 '<small>' + escaparHTML(r['Procedimento'] ? formatarProcedimento(r['Procedimento']) : 'Sem procedimento') + '</small></div>' +
 '<div class="ag-data-acoes">' +
 (semZap ? '' : '<button type="button" class="ag-ac" title="Copiar mensagem de confirmação" aria-label="Copiar mensagem de confirmação" onclick="fecharMenuStatus();copiarMensagem(\'age:' + idEsc + '\', \'Agenda\', \'' + idEsc + '\')">' + ICONE_ZAP + '</button>') +

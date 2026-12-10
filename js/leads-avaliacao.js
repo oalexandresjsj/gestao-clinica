@@ -131,10 +131,18 @@ mostrarToast(nome + ' confirmado como paciente.');
 carregarDados();
 }, null);
 }
-/* bloco "Lead ou paciente?" do menu da agenda */
+/* primeiro agendamento da pessoa (cancelados e desmarcados não contam) */
+function gcPrimeiroAgendamento(r) {
+const k = gcChaveNome(r['Paciente']);
+const quando = a => (converterParaISO(a['Data do atendimento']) || '') + ' ' + String(Math.max(0, minutosDe(a['Horário']))).padStart(4, '0');
+const validos = (dados['Agenda'] || []).filter(a => gcChaveNome(a['Paciente']) === k && !['Cancelado', 'Desmarcou'].some(x => igual(a['Status'], x)));
+const primeiro = validos.sort((a, b) => quando(a).localeCompare(quando(b)))[0];
+return !!primeiro && String(primeiro.ID) === String(r.ID);
+}
+/* bloco "Lead ou paciente?" do menu da agenda: só no primeiro agendamento */
 function gcHtmlSituacaoAgenda(r, idEsc) {
 const s = gcSituacaoPessoa(r['Paciente']);
-if (s === 'paciente') return '<div class="st-situacao"><span class="st-selo-pac">✓ Paciente</span></div>';
+if (s === 'paciente' || !gcPrimeiroAgendamento(r)) return '';
 return '<div class="st-situacao"><span class="st-sit-rot">' + (s === 'lead' ? 'É lead (ainda não fechou)' : 'É lead ou paciente?') + '</span>' +
 '<button type="button" class="st-sit-btn' + (s === 'lead' ? ' ativo' : '') + '" onclick="gcMarcarLeadAgenda(\'' + idEsc + '\')">' + (s === 'lead' ? '✓ Lead' : 'Lead') + '</button>' +
 '<button type="button" class="st-sit-btn" onclick="gcMarcarPacienteAgenda(\'' + idEsc + '\')">Paciente</button></div>';
