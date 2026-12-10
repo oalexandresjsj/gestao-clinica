@@ -169,16 +169,16 @@ function abrirConfigEscala() {
 fecharDialogo();
 const nomesDias = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 let h = '<div class="imp-aviso">Marque os turnos em que há atendimento em cada dia. Os horários livres aparecem a cada 30 minutos dentro dos turnos.</div>' +
-'<table class="imp-tabela"><thead><tr><th>Dia</th><th>Manhã</th><th>Tarde</th><th>Noite</th></tr></thead><tbody>';
+'<table class="imp-tabela esc-tabela"><thead><tr><th>Dia</th><th>Manhã</th><th>Tarde</th><th>Noite</th></tr></thead><tbody>';
 for (let d = 0; d < 7; d++) {
 h += '<tr><td>' + nomesDias[d] + '</td>' + ['M', 'T', 'N'].map(t => '<td><input type="checkbox" style="width:auto" id="esc_' + d + t + '"' + ((escalaAgenda.dias[d] || []).indexOf(t) >= 0 ? ' checked' : '') + '></td>').join('') + '</tr>';
 }
-h += '</tbody></table><div class="imp-aviso">Horário de cada turno:</div><table class="imp-tabela"><tbody>' +
+h += '</tbody></table><div class="esc-secao">Horário de cada turno</div><table class="imp-tabela esc-tabela esc-horas"><thead><tr><th>Turno</th><th>Início</th><th>Fim</th></tr></thead><tbody>' +
 ['M', 'T', 'N'].map(t => '<tr><td>' + TURNOS_PADRAO[t].nome + '</td><td><input type="time" id="escI_' + t + '" value="' + escalaAgenda.turnos[t].ini + '"></td><td><input type="time" id="escF_' + t + '" value="' + escalaAgenda.turnos[t].fim + '"></td></tr>').join('') + '</tbody></table>';
 const fundo = document.createElement('div');
 fundo.className = 'dlg-fundo';
 fundo.id = 'dlgFundo';
-fundo.innerHTML = '<div class="dlg-caixa imp-caixa" style="width:520px"><div class="dlg-titulo">Escala de atendimento</div>' + h +
+fundo.innerHTML = '<div class="dlg-caixa imp-caixa esc-caixa"><div class="dlg-titulo">Escala de atendimento</div>' + h +
 '<div class="dlg-botoes"><button type="button" class="btn btn-secondary" onclick="fecharDialogo()">Cancelar</button>' +
 '<button type="button" class="btn btn-secondary" onclick="restaurarEscalaPadrao()">Restaurar padrão</button>' +
 '<button type="button" class="btn btn-primary" onclick="salvarConfigEscala()">Salvar</button></div></div>';
