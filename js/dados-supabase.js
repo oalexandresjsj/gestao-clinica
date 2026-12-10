@@ -104,19 +104,23 @@
   async function gcObterDados() {
     const sb = window.gcSb, saida = {};
     const abas = Object.keys(GC_MAPA);
-    const respostas = await Promise.all(abas.map(a => sb.from(GC_MAPA[a][0]).select('*').order('criado_em', { ascending: true }).order('id', { ascending: true }).limit(5000)));
-    const rc = await sb.from('checklist').select('data,item').gte('data', gcHojeISO(-60)).limit(5000);
+    // Todas as consultas saem ao mesmo tempo (antes eram uma depois da outra)
+    const ehAdmin = !!(window.gcPerfil && window.gcPerfil.papel === 'admin');
+    const [respostas, rc, rt, rcp, rcol, rfa, rpf] = await Promise.all([
+      Promise.all(abas.map(a => sb.from(GC_MAPA[a][0]).select('*').order('criado_em', { ascending: true }).order('id', { ascending: true }).limit(5000))),
+      sb.from('checklist').select('data,item').gte('data', gcHojeISO(-60)).limit(5000),
+      sb.from('notas_tarefas').select('*').limit(5000),
+      sb.from('notas_compartilhamentos').select('*').limit(5000),
+      sb.rpc('gc_colegas'),
+      sb.from('notas_respostas').select('*').order('criado_em', { ascending: true }).limit(5000),
+      ehAdmin ? sb.from('perfis').select('id,nome') : Promise.resolve({ data: null, error: null })
+    ]);
     abas.forEach((aba, i) => { gcOk(respostas[i], aba); saida[aba] = (respostas[i].data || []).map(l => gcParaTela(aba, l)); });
     gcOk(rc, 'Checklist');
     const mapaCheck = {};
     (rc.data || []).forEach(x => { (mapaCheck[x.data] = mapaCheck[x.data] || []).push(String(x.item)); });
     saida['_checklist'] = mapaCheck;
-    // Notas por usuário: tarefas, compartilhamentos e lista de colegas (o banco já filtra pelo acesso de cada um)
-    const rt = await sb.from('notas_tarefas').select('*').limit(5000);
-    const rcp = await sb.from('notas_compartilhamentos').select('*').limit(5000);
-    const rcol = await sb.rpc('gc_colegas');
-    // Falas das conversas das notas (para a bolinha de "falta responder"); se der erro, mantém as que já estavam na tela
-    const rfa = await sb.from('notas_respostas').select('*').order('criado_em', { ascending: true }).limit(5000);
+    // Notas por usuário: tarefas, compartilhamentos, colegas e falas (o banco já filtra pelo acesso de cada um)
     if (rt.error || rcp.error || rcol.error || rfa.error) console.warn('Notas por usuário: ' + ((rt.error || rcp.error || rcol.error || rfa.error).message || 'erro'));
     let falasAntes = [];
     try { falasAntes = dados['_falas'] || []; } catch (e) { /* ainda não carregou nada */ }
@@ -125,8 +129,7 @@
     saida['_compartilhamentos'] = rcp.data || [];
     saida['_colegas'] = rcol.data || [];
     // Administrador: nomes de todos os usuários (inclusive inativos), para mostrar de quem é cada nota
-    if (window.gcPerfil && window.gcPerfil.papel === 'admin') {
-      const rpf = await sb.from('perfis').select('id,nome');
+    if (ehAdmin) {
       (rpf.data || []).forEach(p => { if (!saida['_colegas'].some(c => String(c.id) === String(p.id))) saida['_colegas'].push({ id: p.id, nome: p.nome }); });
     }
     return saida;
