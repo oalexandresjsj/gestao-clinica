@@ -123,13 +123,17 @@
   body[data-aba="Agenda"] .ag-grade th.hoje { color: var(--orange); }
   body[data-aba="Agenda"] .ag-grade td { border-color: #F0F1F4; }
   body[data-aba="Agenda"] .ag-grade td.hora { font-size: 12px; color: #8A93A3; border-right: 1px solid #E4E6EC; }
-  /* cartão do paciente: fundo branco, borda preta fina, faixa de cor embaixo (cor = status) */
-  body[data-aba="Agenda"] .ag-pac { background: #fff; color: #1F2937; border: 1px solid #1F2937; border-bottom: 3px solid var(--st, #B57614); border-radius: 8px; padding: 6px 10px; margin-bottom: 0; font-size: 13px; font-weight: 600; box-shadow: none; }
-  body[data-aba="Agenda"] .ag-pac:hover { box-shadow: 0 3px 10px rgba(31,41,55,.16); }
+  /* cartão do paciente: fundo branco, borda cinza e sombra leve; faixa de cor embaixo só quando o status muda (Pendente fica neutro) */
+  body[data-aba="Agenda"] .ag-grade td.ag-cel { height: 42px; padding: 6px 5px; }
+  body[data-aba="Agenda"] .ag-pac { background: #fff; color: #2B3445; border: 1px solid #D3D6DD; border-radius: 9px; padding: 5px 10px; margin-bottom: 0; font-size: 13px; font-weight: 400; line-height: 18px; box-shadow: 0 1px 3px rgba(31,41,55,.09); }
+  body[data-aba="Agenda"] .ag-pac:is(.avisado, .confirmado, .compareceu, .faltou) { border-bottom: 3px solid var(--st); }
+  body[data-aba="Agenda"] .ag-pac:hover { box-shadow: 0 3px 10px rgba(31,41,55,.14); }
+  body[data-aba="Agenda"] .ag-cel-in.mult { gap: 5px; }
+  body[data-aba="Agenda"] .ag-cel.livre .ag-hover { top: 6px; bottom: 6px; left: 5px; right: 5px; border-radius: 9px; }
   body[data-aba="Agenda"] .ag-pac.faltou { color: #A33B3B; }
   /* cartão ocupa quase toda a célula; o + dashed fica ao lado */
   body[data-aba="Agenda"] .ag-cel-in .ag-pac.sozinho { flex: 1 1 0; }
-  body[data-aba="Agenda"] .ag-vaga { flex: 0 0 30px; min-width: 30px; border: 1px dashed #9AA6BD; border-radius: 8px; color: #6B7893; background: #fff; }
+  body[data-aba="Agenda"] .ag-vaga { flex: 0 0 30px; min-width: 30px; border: 1px dashed #CDD2DC; border-radius: 9px; color: #9AA3B5; background: #fff; }
   /* fundo da grade branco; dias fechados com listras rosadas, como na referência */
   body[data-aba="Agenda"] .ag-grade td.ag-cel { background-color: #fff; }
   body[data-aba="Agenda"] .ag-cel.fechado:not(.hoje) { background: repeating-linear-gradient(135deg, #F6EEF2, #F6EEF2 6px, #EFE2E9 6px, #EFE2E9 12px) !important; }
@@ -140,7 +144,7 @@
   .ag-legenda i.confirmado { background: #2A9D6F; }
   .ag-legenda i.compareceu { background: #1F6B50; }
   .ag-legenda i.faltou { background: #C84B4B; }
-  .ag-legenda i.pendente { background: #B57614; }
+  .ag-legenda i.pendente { background: #C3C8D2; }
 }
 
 /* janela do paciente (clique no cartão da agenda) */
