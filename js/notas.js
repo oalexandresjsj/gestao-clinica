@@ -267,7 +267,7 @@ function ntNotasDaArea(area) {
   if (area === 'lembretes') return ntNotasDaArea('minhas').filter(r => converterParaISO(r['Data']));
   if (area === 'usuarios') return ntNotasUsuario(NT.pessoa);
   if (area === 'lixeira') return (dados['Notas'] || []).filter(r => ntNaLixeira(r) && (ntMinha(r) || ntNaCompartilhadas(r)));
-  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntAberta(r));
+  return (dados['Notas'] || []).filter(r => (ntMinha(r) || ntNaCompartilhadas(r)) && ntAberta(r));
 }
 // Atalho "@Ana": acha o colega pelo começo do nome; avisa se não achar ou se houver mais de um
 function ntAcharColega(termo) {

@@ -1,6 +1,6 @@
 /* ===================== NOTAS — estilo Google Keep (js/notas.js) ===================== */
 .nt2 { --nt-linha: #E0E0E0; --nt-fundo: #fff; --nt-texto: #202124; --nt-suave: #5F6368; --nt-ativo: #FEEFC3; --nt-passa: rgba(95,99,104,.12);
-  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: start; color: var(--nt-texto); font-family: "Google Sans", Roboto, Arial, sans-serif; }
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: start; color: var(--nt-texto); font-family: 'Poppins', sans-serif; }
 html[data-tema="escuro"] .nt2 { --nt-linha: #5F6368; --nt-fundo: #202124; --nt-texto: #E8EAED; --nt-suave: #9AA0A6; --nt-ativo: #41331C; --nt-passa: rgba(232,234,237,.1); }
 .nt2 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 

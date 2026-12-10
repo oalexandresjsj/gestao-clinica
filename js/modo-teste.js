@@ -1,11 +1,11 @@
 /* ===== MODO DE TESTE LOCAL =====
-   Liga sozinho apenas em localhost / 127.0.0.1 / [::1] / *.localhost ou arquivo aberto direto (file://).
+   Liga sozinho apenas em localhost / 127.0.0.1 / [::1] / *.localhost. Arquivo aberto direto (file://) grava nos dados reais.
    No endereço publicado nada aqui é ativado: o cliente Supabase é criado exatamente como antes.
    Em modo de teste, toda requisição ao Supabase passa por gcTesteFetch, que deixa sair só leituras e
    autenticação; escritas (INSERT, UPDATE, DELETE, UPSERT, RPC, Edge Functions, Storage) nunca saem do navegador. */
 (function () {
   var h = String(location.hostname || '').toLowerCase();
-  var teste = location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || /\.localhost$/.test(h);
+  var teste = h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || /\.localhost$/.test(h);
   window.gcModoTeste = teste;
   if (!teste) return;
 
