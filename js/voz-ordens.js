@@ -293,9 +293,9 @@
     gcOk(await window.gcSb.from('notas').insert(gcParaBanco('Notas', nota)), 'Notas');
     gcEnviarNotaAoColegaAberto(nota.ID);
   }
-  // Se a Notas está aberta numa pessoa ("Por pessoa"), a nota por voz já sai enviada a ela
+  // Se a Notas está aberta numa pessoa ("Usuários"), a nota por voz já sai enviada a ela
   function gcEnviarNotaAoColegaAberto(id) {
-    if (typeof NT === 'undefined' || abaAtual !== 'Notas' || NT.area !== 'pessoa' || !NT.pessoa || typeof ntCompartirRapido !== 'function') return;
+    if (typeof NT === 'undefined' || abaAtual !== 'Notas' || NT.area !== 'usuarios' || !NT.pessoa || typeof ntCompartirRapido !== 'function') return;
     ntCompartirRapido(id, NT.pessoa, false);
   }
   function gcAbrirFormulario(item) {

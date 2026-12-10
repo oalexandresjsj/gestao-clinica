@@ -170,11 +170,10 @@ return '<div class="keep-ag atencao" onclick="event.stopPropagation()">' + aviso
 }
 /* ===================== NOTAS — tela nova (barra lateral, lista e editor) ===================== */
 // Estado da tela. A nota aberta no editor fica em NT.ed (ver ntAbrir).
-const NT = { area: 'minhas', pessoa: null, sub: 'sozinho', dono: '', filtro: 'todas', ed: null, recuperou: false, tDash: null };   // area: minhas | pessoa (pessoa = id do colega aberto)
+const NT = { area: 'minhas', pessoa: '', ed: null, recuperou: false, tDash: null };   // area: minhas | lixeira | usuarios (pessoa = id do usuário escolhido; vazio = todos)
 const NT_ESPERA = 800;                 // ms sem digitar para salvar sozinho
 const NT_RASC = 'gcNotaRascunho:';     // prefixo do rascunho guardado neste aparelho
 const ntEcos = {};                     // id -> versão gravada aqui (para o tempo real não recarregar tudo à toa)
-const NT_FILTROS = [['todas', 'Todas as notas'], ['hoje', 'Para hoje'], ['feitas', 'Concluídas'], ['lixeira', 'Lixeira']];
 const NT_SITUACOES = { pendente: 'Pendente', andamento: 'Em andamento', concluida: 'Concluída' };
 // Cores dos post-its (gravadas na coluna "Cor"). Nota sem cor fica amarela.
 const NT_CORES = [['#FFE57A', 'Amarelo'], ['#FFC86B', 'Laranja'], ['#FF9F7A', 'Coral'], ['#FFB3C7', 'Rosa'], ['#C3A6F7', 'Lilás'], ['#7FD6F0', 'Azul'], ['#8FE0B8', 'Verde'], ['#E4EE8A', 'Lima']];
@@ -198,7 +197,7 @@ function ntPorId(id) { return (dados['Notas'] || []).find(r => String(r.ID) === 
 function ntEu() { return String((window.gcPerfil && window.gcPerfil.id) || ''); }
 // Nota minha: criada por mim (notas antigas sem autor também contam como minhas)
 function ntMinha(r) { return !r['Criado por'] || String(r['Criado por']) === ntEu(); }
-// Administrador: o banco libera a leitura de todas as notas; as dos outros ficam em "Notas da equipe" (ntNotasEquipe)
+// Administrador: o banco libera a leitura de todas as notas; as dos outros ficam em "Usuários" (ntNotasUsuario)
 function ntEhAdmin() { return !!(window.gcPerfil && window.gcPerfil.papel === 'admin'); }
 // Compartilhada comigo: de outra pessoa. Para o administrador, só as que de fato foram abertas para ele
 function ntNaCompartilhadas(r) {
@@ -242,44 +241,32 @@ function ntColegas() {
   return (dados['_colegas'] || []).filter(c => String(c.id) !== eu)
     .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
 }
-// Notas ligadas a um colega: as que eu mandei para ele (ou atribuí a ele) e as que ele me mandou
-function ntNotasDaPessoa(uid) {
-  uid = String(uid);
-  const comp = dados['_compartilhamentos'] || [], tars = dados['_tarefas'] || [];
-  return (dados['Notas'] || []).filter(r => {
-    if (ntApagada(r) || ntArquivada(r)) return false;
-    if (ntMinha(r)) return comp.some(c => String(c.nota_id) === String(r.ID) && String(c.usuario_id) === uid)
-      || tars.some(t => String(t.nota_id) === String(r.ID) && String(t.responsavel_id) === uid);
-    return String(r['Criado por']) === uid && ntNaCompartilhadas(r);
-  });
-}
-// Para quem a nota de outra pessoa foi aberta ou atribuída (ids, sem repetir; vazio = ninguém)
+// Para quem a nota foi aberta ou atribuída (ids, sem repetir; vazio = ninguém)
 function ntDestinosIds(r) {
   const id = String(r.ID), out = new Set();
   (dados['_compartilhamentos'] || []).forEach(c => { if (String(c.nota_id) === id) out.add(String(c.usuario_id)); });
   (dados['_tarefas'] || []).forEach(t => { if (String(t.nota_id) === id && t.responsavel_id) out.add(String(t.responsavel_id)); });
   return Array.from(out);
 }
-// Só para o administrador. 'sozinho' = o que a pessoa escreveu para si, sem marcar ninguém.
-// 'entre' = notas e tarefas de um usuário para outro (ou para a equipe), sem eu no meio.
-function ntNotasEquipe(sub, dono) {
-  if (!ntEhAdmin()) return [];
-  const eu = ntEu();
+// Na Lixeira: o que foi apagado ou concluído
+function ntNaLixeira(r) { return ntApagada(r) || (!ntArquivada(r) && ntFeita(r)); }
+// Em aberto: nem concluída, nem apagada, nem arquivada
+function ntAberta(r) { return !ntApagada(r) && !ntArquivada(r) && !ntFeita(r); }
+// Botão "Usuários". Sem uid: tudo o que é de outras pessoas. Com uid: o que a pessoa escreveu (para si ou para outros)
+// e o que foi mandado para ela. Quem não é administrador só recebe do banco o que foi aberto para si.
+function ntNotasUsuario(uid) {
+  uid = String(uid || '');
   return (dados['Notas'] || []).filter(r => {
-    if (ntMinha(r) || ntApagada(r) || ntArquivada(r)) return false;
-    if (dono && String(r['Criado por']) !== String(dono)) return false;
-    const dest = ntDestinosIds(r).filter(u => u !== String(r['Criado por']));
-    if (sub === 'sozinho') return !r['Equipe'] && !dest.length;
-    return !!r['Equipe'] || dest.some(u => u !== eu);
+    if (!ntAberta(r)) return false;
+    if (!uid) return !ntMinha(r);
+    return (!ntMinha(r) && String(r['Criado por']) === uid) || ntDestinosIds(r).includes(uid);
   });
 }
-// Contagem de um colega para a barra lateral (dica de texto)
-function ntResumoPessoa(uid) {
-  const lista = ntNotasDaPessoa(uid);
-  const ids = new Set(lista.map(r => String(r.ID)));
-  const tarefas = (dados['_tarefas'] || []).filter(t => ids.has(String(t.nota_id)) && t.situacao !== 'concluida').length;
-  const enviadas = lista.filter(r => ntMinha(r)).length;
-  return { total: lista.length, enviadas: enviadas, recebidas: lista.length - enviadas, tarefas: tarefas };
+// Notas de cada botão do topo
+function ntNotasDaArea(area) {
+  if (area === 'usuarios') return ntNotasUsuario(NT.pessoa);
+  if (area === 'lixeira') return (dados['Notas'] || []).filter(r => ntNaLixeira(r) && (ntMinha(r) || ntNaCompartilhadas(r)));
+  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntAberta(r));
 }
 // Atalho "@Ana": acha o colega pelo começo do nome; avisa se não achar ou se houver mais de um
 function ntAcharColega(termo) {
@@ -484,86 +471,47 @@ function renderizarNotas() {
   ntSincronizarEditor();
   ntRecuperarRascunhos();
 }
-function ntContar(filtro) {
-  const hoje = dataHojeISO();
-  return (dados['Notas'] || []).filter(r => ntMinha(r) && ntPassaFiltro(r, filtro, hoje)).length;
-}
-function ntPassaFiltro(r, filtro, hoje) {
-  if (filtro === 'lixeira') return ntApagada(r);
-  if (ntApagada(r) || ntArquivada(r)) return false;
-  if (filtro === 'feitas') return ntFeita(r);
-  if (filtro === 'hoje') {
-    if (ntFeita(r)) return false;
-    if (ESTADOS_NOTA_PENDENTE.includes(String(r['Agendamento'] || ''))) return true;
-    const d = converterParaISO(r['Data']);
-    return !!d && d <= hoje;
-  }
-  return true;
-}
 function ntRenderLado() {
   const el = ntEl('ntLado');
   if (!el) return;
-  const colegas = ntColegas();
+  const botao = (area, rot, total) => '<button type="button" class="' + (NT.area === area ? 'ativo' : '') + '" onclick="ntVer(\'' + area + '\')"><span>' + rot + '</span><b>' + total + '</b></button>';
   el.innerHTML =
     '<button type="button" class="nt2-nova" onclick="editarNota(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova nota</button>' +
-    '<nav class="nt2-filtros nt2-areas"><button type="button" class="' + (NT.area === 'minhas' ? 'ativo' : '') + '" onclick="ntTrocarArea(\'minhas\')"><span>Minhas notas</span><b>' + ntContar('todas') + '</b></button></nav>' +
-    (NT.area === 'minhas' ? '<nav class="nt2-filtros">' + NT_FILTROS.map(([k, rot]) =>
-      '<button type="button" class="' + (NT.filtro === k ? 'ativo' : '') + '" onclick="ntFiltrar(\'' + k + '\')"><span>' + rot + '</span><b>' + ntContar(k) + '</b></button>'
-    ).join('') + '</nav>' : '') +
-    (ntEhAdmin() ? '<div class="nt2-sub-tit">Notas da equipe</div><nav class="nt2-filtros">' + [['sozinho', 'Só deles'], ['entre', 'Entre usuários']].map(([k, rot]) =>
-      '<button type="button" class="' + (NT.area === 'equipe' && NT.sub === k ? 'ativo' : '') + '" title="' + (k === 'sozinho' ? 'O que cada usuário escreveu para si, sem marcar ninguém' : 'Notas e tarefas de um usuário para outro') + '" onclick="ntAbrirEquipe(\'' + k + '\')"><span>' + rot + '</span><b>' + ntNotasEquipe(k, '').length + '</b></button>'
-    ).join('') + '</nav>' : '') +
-    (colegas.length ? '<div class="nt2-sub-tit">Por pessoa</div><select class="nt2-pessoa-sel" title="Ver as notas de um colega" onchange="if(this.value)ntAbrirPessoa(this.value)"><option value="">Escolher colega…</option>' + colegas.map(c => {
-      const r = ntResumoPessoa(c.id);
-      const sel = NT.area === 'pessoa' && String(NT.pessoa) === String(c.id);
-      return '<option value="' + escaparAtributo(c.id) + '"' + (sel ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + ' (' + r.total + ')</option>';
-    }).join('') + '</select>' : '');
+    '<nav class="nt2-filtros">' +
+      botao('minhas', 'Minhas notas', ntNotasDaArea('minhas').length) +
+      botao('lixeira', 'Lixeira', ntNotasDaArea('lixeira').length) +
+      (ntColegas().length ? botao('usuarios', 'Usuários', ntNotasUsuario('').length) : '') +
+    '</nav>';
 }
-function ntFiltrar(k) { NT.filtro = k; ntRenderLado(); ntRenderItens(); }
-function ntTrocarArea(k) {
-  if (NT.area === k) return;
-  NT.area = k;
+function ntVer(area) {
+  NT.area = area; NT.pessoa = '';
   ntRenderLado(); ntRenderItens();
 }
-function ntAbrirEquipe(sub) {
-  NT.area = 'equipe'; NT.sub = sub; NT.dono = '';
-  ntRenderLado(); ntRenderItens();
-}
-function ntFiltrarDono(uid) { NT.dono = String(uid || ''); ntRenderItens(); }
-function ntAbrirPessoa(uid) {
-  NT.area = 'pessoa'; NT.pessoa = String(uid);
-  ntRenderLado(); ntRenderItens();
-}
+function ntVerUsuario(uid) { NT.pessoa = String(uid || ''); ntRenderItens(); }
 function ntListaFiltrada() {
-  const hoje = dataHojeISO();
   const busca = pacNormaliza((ntEl('searchInput') || {}).value || '');
   const quando = (r) => String(r['Atualizado em'] || r['Criado em'] || '9999');   // recém-criada (ainda sem data do banco) fica no topo
-  const pessoa = NT.area === 'pessoa', equipe = NT.area === 'equipe';
-  return (pessoa ? ntNotasDaPessoa(NT.pessoa) : equipe ? ntNotasEquipe(NT.sub, NT.dono) : (dados['Notas'] || []))
-    .filter(r => ((pessoa || equipe) || (ntMinha(r) && ntPassaFiltro(r, NT.filtro, hoje)))
-      && (!busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca)))
-    .sort((a, b) => {
-      if (NT.area === 'minhas' && NT.filtro === 'todas') { const fa = ntFeita(a) ? 1 : 0, fb = ntFeita(b) ? 1 : 0; if (fa !== fb) return fa - fb; }
-      return quando(b).localeCompare(quando(a));
-    });
+  return ntNotasDaArea(NT.area)
+    .filter(r => !busca || pacNormaliza(ntTitulo(r) + ' ' + (r['Nota'] || '')).includes(busca))
+    .sort((a, b) => quando(b).localeCompare(quando(a)));
 }
 function ntRenderItens() {
   const el = ntEl('ntItens');
   if (!el) return;
   const cab = ntEl('ntListaCab');
   const lista = ntListaFiltrada();
-  const pessoa = NT.area === 'pessoa' ? (ntColegas().find(c => String(c.id) === String(NT.pessoa)) || null) : null;
-  const equipe = NT.area === 'equipe';
-  const rot = pessoa ? 'Com ' + (pessoa.nome || 'Colega') : equipe ? (NT.sub === 'sozinho' ? 'Só deles' : 'Entre usuários') : ((NT_FILTROS.find(f => f[0] === NT.filtro) || [])[1] || '');
-  if (cab) cab.innerHTML = '<b>' + escaparHTML(rot) + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>' +
-    (equipe ? '<select class="nt2-dono" onchange="ntFiltrarDono(this.value)" title="Filtrar por pessoa"><option value="">Todos</option>' + ntColegas().map(c => '<option value="' + escaparAtributo(c.id) + '"' + (String(NT.dono) === String(c.id) ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + '</option>').join('') + '</select>' : '') +
+  const usuarios = NT.area === 'usuarios';
+  const pessoa = usuarios ? (ntColegas().find(c => String(c.id) === String(NT.pessoa)) || null) : null;
+  const rot = usuarios ? 'Usuários' : NT.area === 'lixeira' ? 'Lixeira' : 'Minhas notas';
+  if (cab) cab.innerHTML = '<b>' + rot + '</b><span>' + lista.length + (lista.length === 1 ? ' nota' : ' notas') + '</span>' +
+    (usuarios ? '<select class="nt2-dono" onchange="ntVerUsuario(this.value)" title="Escolher o usuário"><option value="">Todos</option>' + ntColegas().map(c => '<option value="' + escaparAtributo(c.id) + '"' + (String(NT.pessoa) === String(c.id) ? ' selected' : '') + '>' + escaparHTML(c.nome || 'Colega') + ' (' + ntNotasUsuario(c.id).length + ')</option>').join('') + '</select>' : '') +
     (pessoa ? '<button type="button" class="nt2-nova-pessoa" onclick="ntNova(\'' + escaparAtributo(pessoa.id) + '\')">+ Nota para ' + escaparHTML(pessoa.nome || 'Colega') + '</button>' : '');
-  const lix = NT.area === 'minhas' && NT.filtro === 'lixeira';
+  const lix = NT.area === 'lixeira';
   const hoje = dataHojeISO();
   el.innerHTML = lista.map(r => {
     const id = escaparAtributo(r.ID);
     const sel = NT.ed && String(NT.ed.id) === String(r.ID);
-    const resolvida = NT.area === 'equipe' && !ntPodeEditar(r) && ntResolvidaLocal(r.ID);   // marca só deste navegador
+    const resolvida = usuarios && !ntPodeEditar(r) && ntResolvidaLocal(r.ID);   // marca só deste navegador
     const feita = ntFeita(r) || resolvida;
     const d = converterParaISO(r['Data']);
     const chips = [];
@@ -576,7 +524,7 @@ function ntRenderItens() {
     if (!ntMinha(r)) {
       chips.push('<span class="nt2-chip">De ' + escaparHTML(ntNomeColega(r['Criado por'])) + '</span>');
       if (!ntPodeEditar(r)) chips.push('<span class="nt2-chip">Só ver</span>');
-      if (equipe) {
+      if (usuarios) {
         const dn = ntDestinosIds(r).filter(u => u !== String(r['Criado por'])).map(ntNomeColega);
         if (r['Equipe']) dn.unshift('Equipe');
         if (dn.length) chips.push('<span class="nt2-chip">Para: ' + escaparHTML(dn.join(', ')) + '</span>');
@@ -659,9 +607,8 @@ function ntTrocarPara(ed) {
 // paraUid: nota nova já enviada a esse colega (botão "+ Nota para ..." da pessoa)
 function ntNova(paraUid) {
   if (ntSoVer()) { mostrarToast('Você só pode ver as notas.'); return; }
-  if (!paraUid && (NT.area !== 'minhas' || NT.filtro === 'lixeira' || NT.filtro === 'feitas')) {   // a nota nova aparece em "Minhas notas"
+  if (!paraUid && NT.area !== 'minhas') {   // a nota nova aparece em "Minhas notas"
     NT.area = 'minhas';
-    if (NT.filtro === 'lixeira' || NT.filtro === 'feitas') NT.filtro = 'todas';
     ntRenderLado();
   }
   const ed = ntCriarEd(crypto.randomUUID(), true, null);
@@ -695,7 +642,7 @@ function ntMontarEditor(ed) {
   const el = ntEl('ntEditor');
   if (!el) return;
   const reg = ntPorId(ed.id);
-  const lix = reg && ntApagada(reg);
+  const lix = reg && ntNaLixeira(reg);
   const ro = ntSoVer() || lix;
   const feita = reg ? ntFeita(reg) : false;
   const hn = ed.campos['Horário'] ? String(ed.campos['Horário']).replace('h', ':') : '';
@@ -1467,7 +1414,7 @@ function ntAlternarFeita(id) {
   if (id.startsWith('tmp-')) { mostrarToast('Aguarde um instante, a nota ainda está sendo salva.'); return; }
   const reg = ntPorId(id);
   if (!reg) return;
-  if (NT.area === 'equipe' && !ntPodeEditar(reg)) {   // nota de outra pessoa: marca só visual, neste navegador (não grava no banco)
+  if (NT.area === 'usuarios' && !ntPodeEditar(reg)) {   // nota de outra pessoa: marca só visual, neste navegador (não grava no banco)
     ntMarcarResolvidaLocal(id, !ntResolvidaLocal(id));
     ntRenderItens();
     return;
@@ -1523,7 +1470,7 @@ function ntRestaurar(id) {
   if (!reg) return;
   if (document.body.classList.contains('gc-ro') || !ntPodeEditar(reg)) { mostrarToast('Você só pode ver as notas.'); return; }
   if (NT.ed && String(NT.ed.id) === String(id)) { NT.ed = null; ntEditorVazio(); }
-  ntGravarNota(reg, { 'Excluída em': '' }, 'Nota restaurada.');
+  ntGravarNota(reg, ntFeita(reg) ? { 'Excluída em': '', 'Status': 'Pendente' } : { 'Excluída em': '' }, 'Nota restaurada.');   // concluída volta como pendente
 }
 function ntExcluirDeVez(id) {
   const reg = notaPorId(id);
