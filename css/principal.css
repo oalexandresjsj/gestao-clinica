@@ -756,6 +756,10 @@ color: var(--green);
 background: #EFEFEF;
 color: #6E7682;
 }
+.status.a-enviar {
+background: #E6F0FB;
+color: #2F6DB5;
+}
 .modal-overlay {
 position: fixed;
 inset: 0;

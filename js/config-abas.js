@@ -67,7 +67,7 @@ const RESULTADOS_ENCERRADOS = ['Fechou', 'Não fechou', 'Sem interesse'];
 const STATUS_POR_ABA = {
 'Boletos': ['Pendente', 'Atrasado', 'Pago', 'Cancelado'],
 'Agenda': ['Pendente', 'Avisado', 'Confirmado', 'Compareceu', 'Faltou', 'Desmarcou', 'Cancelado'],
-'Laboratório': ['Em andamento', 'Recebido', 'Cancelado'],
+'Laboratório': ['A enviar', 'Em andamento', 'Recebido', 'Cancelado'],
 'Orçamentos': ['Em andamento', 'Concluído', 'Cancelado'],
 'Indicações': ['Pendente', 'Já falei', 'Indicou', 'Não tem interesse'],
 'Rotina': ['Pendente', 'Concluído', 'Cancelado']

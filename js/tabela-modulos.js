@@ -389,7 +389,11 @@ alteracoes = { [campoStatus]: 'Realizado' };
 if (tipo === 'alternarRetorno') {
 alteracoes = { 'Retorno agendado?': igual(registro['Retorno agendado?'], 'Sim') ? 'Não' : 'Sim' };
 }
-if (tipo === 'alternarLab') {
+/* clique no status: A enviar → Em andamento; depois segue Em andamento ↔ Recebido */
+if (tipo === 'avancarLab' && igual(registro['Status'], 'A enviar')) {
+alteracoes = { 'Status': 'Em andamento' };
+}
+if (tipo === 'alternarLab' || (tipo === 'avancarLab' && !igual(registro['Status'], 'A enviar'))) {
 const recebido = igual(registro['Status'], 'Recebido');
 if (recebido && !confirm('Voltar este material para Em andamento?')) return;
 alteracoes = recebido
@@ -579,7 +583,7 @@ if (abaAtual === 'Boletos' && campo === 'Status') {
 return `<span class="status clickable ${escaparAtributo(classe)}" title="Clique para alternar Pago / Pendente" onclick="executarAlternancia('${abaEsc}', '${idEsc}', 'alternarBoleto')">${escaparHTML(valor)}</span>`;
 }
 if (abaAtual === 'Laboratório' && campo === 'Status') {
-return `<span class="status clickable ${escaparAtributo(classe)}" title="Clique para alternar Recebido / Em andamento" onclick="executarAlternancia('${abaEsc}', '${idEsc}', 'alternarLab')">${escaparHTML(valor)}</span>`;
+return `<span class="status clickable ${escaparAtributo(classe)}" title="Clique para avançar: A enviar → Em andamento → Recebido" onclick="executarAlternancia('${abaEsc}', '${idEsc}', 'avancarLab')">${escaparHTML(valor)}</span>`;
 }
 if (abaAtual === 'Rotina' && campo === 'Status') {
 return `<span class="status clickable ${escaparAtributo(classe)}" title="Clique para alternar Concluído / Pendente" onclick="executarAlternancia('${abaEsc}', '${idEsc}', 'alternarRotina')">${escaparHTML(valor)}</span>`;
