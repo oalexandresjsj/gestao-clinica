@@ -307,9 +307,29 @@ const pacEsc = escaparAtributo(r['Paciente'] || '');
 botoes += pendente
 ? `<button class="icon-btn quick" title="Marcar que já falei sobre indicação" onclick="executarAlternancia('${aba}', '${id}', 'alternarIndicacao')">✓</button>`
 : `<button class="icon-btn undo" title="Voltar para Pendente" onclick="executarAlternancia('${aba}', '${id}', 'alternarIndicacao')">↺</button>`;
+botoes += `<button class="icon-btn quick" title="Enviar mensagem ao indicado pelo WhatsApp" onclick="gcIndicacaoZap('${id}')">💬</button>`;
 botoes += `<button class="icon-btn" title="Nova indicação deste paciente" onclick="novaIndicacaoDoPaciente('${pacEsc}')">+</button>`;
 }
 return botoes;
+}
+/* WhatsApp para o indicado: abre a conversa com a mensagem pronta; quem envia é a clínica, clicando em enviar */
+function gcIndicacaoZap(id) {
+const reg = obterListaCompletaIndicacoes().find(r => String(r.ID) === String(id));
+if (!reg) return;
+const indicado = primeiroNome(reg['Indicado'] || '');
+if (!indicado) { mostrarToast('Esta indicação não tem o nome do indicado.'); return; }
+const tel = String(reg['Telefone do indicado'] || '').replace(/\D/g, '');
+if (!tel) { mostrarToast(indicado + ' está sem telefone. Cadastre o telefone do indicado primeiro.'); return; }
+const numero = tel.length <= 11 ? '55' + tel : tel;
+const indicou = primeiroNome(reg['Paciente'] || '') || 'uma pessoa da clínica';
+const texto = 'Olá, ' + indicado + '! ' + saudacaoDoMomento() + ', tudo bem? 😊\n\n' +
+'Meu nome é Alexandre, faço parte da equipe do Dr. Ítalo Neves!\n\n' +
+'Estou entrando em contato porque ' + indicou + ' lembrou de você com muito carinho e deixou um presente especial aqui na nossa clínica! 🎁\n\n' +
+'O presente é *uma avaliação odontológica grátis + um kit de higiene bucal gratuito*, como uma forma de carinho da nossa clínica para você!\n\n' +
+'Queremos muito entregar esse presente pessoalmente e aproveitar para conhecer você!\n\n' +
+'Me conta, como está sua disponibilidade de horários nos próximos dias? Assim podemos encontrar um momento para receber você aqui na clínica!\n\n' +
+'Será um prazer ter você com a gente!';
+window.open('https://api.whatsapp.com/send?phone=' + numero + '&text=' + encodeURIComponent(texto), '_blank');
 }
 function novaIndicacaoDoPaciente(paciente) {
 abrirModal(null, {
