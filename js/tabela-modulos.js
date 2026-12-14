@@ -324,8 +324,8 @@ const numero = tel.length <= 11 ? '55' + tel : tel;
 const indicou = primeiroNome(reg['Paciente'] || '') || 'uma pessoa da clínica';
 const texto = 'Olá, ' + indicado + '! ' + saudacaoDoMomento() + ', tudo bem? 😊\n\n' +
 'Meu nome é Alexandre, faço parte da equipe do Dr. Ítalo Neves!\n\n' +
-'Estou entrando em contato porque ' + indicou + ' lembrou de você com muito carinho e deixou um presente especial aqui na nossa clínica! 🎁\n\n' +
-'O presente é *uma avaliação odontológica grátis + um kit de higiene bucal gratuito*, como uma forma de carinho da nossa clínica para você!\n\n' +
+'Estou entrando em contato porque ' + indicou + ' lembrou de você com muito carinho e deixou um presente especial aqui na nossa clínica!\n\n' +
+indicou + ' presenteou você com *uma avaliação odontológica + um kit de higiene bucal*, tudo completamente gratuito, como uma forma de carinho da nossa clínica para você! 🎁\n\n' +
 'Queremos muito entregar esse presente pessoalmente e aproveitar para conhecer você!\n\n' +
 'Me conta, como está sua disponibilidade de horários nos próximos dias? Assim podemos encontrar um momento para receber você aqui na clínica!\n\n' +
 'Será um prazer ter você com a gente!';
